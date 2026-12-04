@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DocIQ Architecture</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: an engineer's monograph: exact, calm, nothing decorative.
+   IDEA: a marked-up document; the highlighter shows the one thing that matters on each drawing.
+   PICTURE: one large system drawing, the workspace path highlighted in yellow.
+   COLOUR and TYPE: white, black, concrete planes, highlighter yellow; Hanken Grotesk.
+   LAYOUT: title in a corner, wide margins, drawings first, numbered pipelines, tables for comparisons. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a1a19);--ink:light-dark(#111,#ecece8);--mute:light-dark(#55554f,#a6a69e);--plane:light-dark(#d8d8d4,#2c2c2a);--rule:light-dark(#c9c9c4,#3a3a37);--hl:#ffe600;--hlink:#111}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}.alt{background:var(--plane)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4.2vw,46px);line-height:1.06;font-weight:600;margin:0 0 14px;max-width:21ch;text-wrap:balance}
+h2{font-size:clamp(24px,2.6vw,32px);line-height:1.1;font-weight:600;margin:0 0 12px;text-wrap:balance}
+h3{font-size:17px;margin:0 0 4px}
+p{max-width:68ch;margin:0 0 12px}.lede{font-size:18px;color:var(--mute)}
+mark{background:var(--hl);color:var(--hlink);padding:0 .15em}
+code{font:14px/1.4 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+.top{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:end}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:3px solid var(--ink)}
+.fg{padding:12px 0 10px;border-bottom:1px solid var(--rule)}.fg:nth-child(odd){padding-right:14px}
+.fg b{display:block;font-size:clamp(24px,3vw,32px);font-weight:600;line-height:1.1;white-space:nowrap}.fg span{font-size:14px;color:var(--mute)}
+nav{display:flex;gap:6px 18px;flex-wrap:wrap;margin-top:22px;font-size:15px}nav a{color:var(--ink)}
+figure{margin:0}figcaption{font-size:14px;color:var(--mute);margin-top:10px;max-width:90ch}
+.dia{width:100%;height:auto;display:block;color:var(--ink)}
+.nd{fill:var(--bg);stroke:currentColor;stroke-width:1.6}.pl{fill:var(--plane);stroke:none}
+.t{fill:currentColor;font-size:15px;font-weight:600}.s{fill:var(--mute);font-size:12.5px}.lb{fill:currentColor;font-size:12.5px;font-weight:500}
+.ln{stroke:currentColor;stroke-width:1.6;fill:none}.ds{stroke-dasharray:5 5}.hlpath{stroke:var(--hl);stroke-width:13;fill:none;stroke-linecap:round}
+.ah{fill:currentColor}
+.steps{list-style:none;margin:18px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:2px;counter-reset:s}
+.steps li{background:var(--bg);padding:14px 14px 16px;counter-increment:s;border-top:3px solid var(--ink)}
+.alt .steps li{background:light-dark(#efefec,#232321)}
+.steps li::before{content:counter(s);display:block;font-weight:700;font-size:22px;line-height:1;margin-bottom:8px}
+.steps li.key{border-top-color:var(--hl);box-shadow:inset 0 3px 0 var(--hl)}
+.steps b{display:block;margin-bottom:3px}.steps span{font-size:14.5px;color:var(--mute);display:block}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:clamp(20px,4vw,52px);align-items:start}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:9px 10px 9px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;border-bottom:2px solid var(--ink)}td.now{font-weight:600}
+.tl{margin:20px 0 6px}.bar{display:grid;grid-template-columns:4fr 1fr;height:38px;font-size:13.5px;font-weight:600}
+.bar div{display:flex;align-items:center;padding:0 10px;white-space:nowrap;overflow:hidden}.bar .live{background:var(--ink);color:var(--bg)}.bar .gone{background:var(--hl);color:var(--hlink)}
+.ticks{display:grid;grid-template-columns:4fr 1fr;font-size:13px;color:var(--mute);margin-top:6px}.ticks span:last-child{text-align:right}
+.dec{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:22px 36px;margin-top:16px}
+.dec div{border-top:1px solid var(--ink);padding-top:10px;font-size:15.5px}.dec b{display:block;font-size:16.5px;margin-bottom:3px}
+footer p{font-size:14px;color:var(--mute);max-width:none}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}html{scroll-padding-top:20px}
+@media(max-width:820px){.top,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;white-space:normal;font-weight:600;color:var(--ink)}.stack td:empty{display:none}.bar{font-size:12px}}
+</style>
+</head>
+<body>
+
+<header class="band">
+ <div class="wrap">
+  <div class="top">
+   <div>
+    <h1>DocIQ: ask questions of your PDFs and get answers cited to the page, in a private workspace</h1>
+    <p class="lede">A multimodal RAG system. A Streamlit page talks to a FastAPI backend that reads PDFs (text, tables and figures), stores Gemini embeddings in Qdrant Cloud, and answers with hybrid search, optional reranking and Gemini, streaming the answer back with page-level sources. Each visitor's documents stay in their own workspace and are deleted after 2 hours.</p>
+   </div>
+   <div class="figs" aria-label="Key parameters from the code">
+    <div class="fg"><b>768-d</b><span>Gemini embeddings, cosine</span></div>
+    <div class="fg"><b>20 + 20</b><span>dense and keyword candidates fused</span></div>
+    <div class="fg"><b>5</b><span>query pipelines on one retriever</span></div>
+    <div class="fg"><b>2 h</b><span>lifetime of an uploaded document</span></div>
+   </div>
+  </div>
+  <nav class="scroll" aria-label="Sections"><a href="#system">System</a><a href="#ingest">Ingest</a><a href="#answer">Answer</a><a href="#privacy">Privacy</a><a href="#modes">Pipelines</a><a href="#feedback">Feedback</a><a href="#online">Staying online</a><a href="#choices">Design choices</a></nav>
+ </div>
+</header>
+
+<section class="band" id="system" style="padding-top:0">
+ <div class="wrap">
+  <figure>
+   <div class="scroll">
+    <svg class="dia" viewBox="0 0 1200 620" role="img" aria-label="A Streamlit page sends requests with a workspace ID to a FastAPI backend on Render. The backend calls the Gemini API, stores and searches vectors in Qdrant Cloud filtered by workspace, uses DuckDuckGo for agent web search and optionally logs to Weights and Biases. A GitHub Actions job pings the page, the API and Qdrant every 6 hours.">
+     <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0L10,5L0,10z"/></marker></defs>
+
+     <!-- highlighter under the workspace path -->
+     <line class="hlpath" x1="246" y1="250" x2="392" y2="250"/>
+     <line class="hlpath" x1="706" y1="270" x2="872" y2="270"/>
+
+     <!-- UI -->
+     <rect class="nd" x="20" y="200" width="220" height="130" rx="10"/>
+     <text class="t" x="130" y="242" text-anchor="middle">Streamlit UI</text>
+     <text class="s" x="130" y="266" text-anchor="middle">Streamlit Cloud</text>
+     <text class="s" x="130" y="288" text-anchor="middle">one workspace ID</text>
+     <text class="s" x="130" y="306" text-anchor="middle">per browser tab</text>
+
+     <!-- UI <-> API -->
+     <line class="ln" x1="240" y1="250" x2="398" y2="250" marker-end="url(#a)"/>
+     <text class="lb" x="320" y="240" text-anchor="middle">X-Workspace-Id</text>
+     <line class="ln" x1="398" y1="300" x2="242" y2="300" marker-end="url(#a)"/>
+     <text class="lb" x="320" y="320" text-anchor="middle">SSE tokens, sources</text>
+
+     <!-- API -->
+     <rect class="nd" x="400" y="110" width="300" height="400" rx="12" style="stroke-width:2.2"/>
+     <text class="t" x="550" y="140" text-anchor="middle">FastAPI backend</text>
+     <text class="s" x="550" y="158" text-anchor="middle">Render, Docker</text>
+     <rect class="pl" x="420" y="172" width="260" height="46" rx="6"/><text class="lb" x="550" y="200" text-anchor="middle">Ingest: parse, chunk, embed</text>
+     <rect class="pl" x="420" y="230" width="260" height="46" rx="6"/><text class="lb" x="550" y="258" text-anchor="middle">Hybrid retriever: dense + BM25</text>
+     <rect class="pl" x="420" y="288" width="260" height="46" rx="6"/><text class="lb" x="550" y="316" text-anchor="middle">5 query pipelines, streaming</text>
+     <rect class="pl" x="420" y="346" width="260" height="46" rx="6"/><text class="lb" x="550" y="374" text-anchor="middle">Expiry cleanup every 10 min</text>
+     <rect class="pl" x="420" y="404" width="260" height="46" rx="6"/><text class="lb" x="550" y="432" text-anchor="middle">SQLite: feedback, DPO pairs</text>
+     <text class="s" x="550" y="485" text-anchor="middle">async, 512 MB container</text>
+
+     <!-- API -> externals -->
+     <polyline class="ln" points="700,150 790,150 790,85 878,85" marker-end="url(#a)"/>
+     <text class="lb" x="834" y="76" text-anchor="middle">AI calls</text>
+     <line class="ln" x1="702" y1="270" x2="878" y2="270" marker-start="url(#a)" marker-end="url(#a)"/>
+     <text class="lb" x="789" y="258" text-anchor="middle">filtered by workspace</text>
+     <line class="ln" x1="700" y1="425" x2="878" y2="425" marker-end="url(#a)"/>
+     <text class="lb" x="789" y="415" text-anchor="middle">agent web search</text>
+     <line class="ln ds" x1="700" y1="495" x2="878" y2="495" marker-end="url(#a)"/>
+     <text class="lb" x="789" y="485" text-anchor="middle">metrics</text>
+
+     <!-- externals -->
+     <rect class="nd" x="880" y="30" width="300" height="110" rx="10"/>
+     <text class="t" x="1030" y="64" text-anchor="middle">Google Gemini API</text>
+     <text class="s" x="1030" y="88" text-anchor="middle">gemini-embedding-001 (768-d)</text>
+     <text class="s" x="1030" y="110" text-anchor="middle">gemini-3.5-flash-lite: text, vision</text>
+     <rect class="nd" x="880" y="170" width="300" height="200" rx="12" style="stroke-width:2.2"/>
+     <text class="t" x="1030" y="206" text-anchor="middle">Qdrant Cloud</text>
+     <text class="s" x="1030" y="230" text-anchor="middle">one collection, cosine, strict mode</text>
+     <text class="s" x="1030" y="262" text-anchor="middle">payload indexes:</text>
+     <text class="lb" x="1030" y="286" text-anchor="middle">workspace_id · uploaded_at</text>
+     <text class="s" x="1030" y="310" text-anchor="middle">doc_id · filename · page_number</text>
+     <text class="s" x="1030" y="332" text-anchor="middle">chunk_type</text>
+     <rect class="nd" x="880" y="400" width="300" height="50" rx="10"/>
+     <text class="t" x="1030" y="431" text-anchor="middle">DuckDuckGo</text>
+     <rect class="nd" x="880" y="470" width="300" height="50" rx="10" style="stroke-dasharray:5 5"/>
+     <text class="t" x="1030" y="501" text-anchor="middle">Weights &amp; Biases (optional)</text>
+
+     <!-- keep-alive -->
+     <rect class="nd" x="430" y="550" width="240" height="56" rx="10" style="stroke-dasharray:5 5"/>
+     <text class="t" x="550" y="574" text-anchor="middle">GitHub Actions keep-alive</text>
+     <text class="s" x="550" y="594" text-anchor="middle">pings every 6 hours</text>
+     <line class="ln ds" x1="550" y1="550" x2="550" y2="514" marker-end="url(#a)"/>
+     <polyline class="ln ds" points="430,578 130,578 130,334" marker-end="url(#a)"/>
+     <polyline class="ln ds" points="670,578 1192,578 1192,300 1184,300" marker-end="url(#a)"/>
+    </svg>
+   </div>
+   <figcaption>Every request from the page carries the tab's workspace ID (highlighted). The API applies it to every Qdrant write and read, so one shared collection holds many users' documents without any of them seeing each other's. The keep-alive job stops the free tiers from suspending or sleeping.</figcaption>
+  </figure>
+ </div>
+</section>
+
+<section class="band alt" id="ingest">
+ <div class="wrap">
+  <h2>Ingest: from a PDF to searchable chunks</h2>
+  <p>Built to fit Gemini's free-tier rate limits and a 512 MB container: no Ghostscript, small batches, and memory released right after each upload.</p>
+  <ol class="steps">
+   <li><b>Upload</b><span>PDF up to 50 MB, sent with the tab's workspace ID</span></li>
+   <li><b>Parse</b><span>PyMuPDF: text per page, tables as Markdown via <code>find_tables()</code>, figures resized to 800 px JPEG</span></li>
+   <li><b>Caption figures</b><span>Gemini Vision describes up to 2 figures per upload; others get a page reference</span></li>
+   <li><b>Chunk</b><span>About 1,200 characters with 120 overlap, capped at 75 chunks per upload</span></li>
+   <li><b>Embed</b><span><code>gemini-embedding-001</code>, 768 dimensions, batches of 25</span></li>
+   <li class="key"><b>Store</b><span>Qdrant upsert. Point ID = UUID5(workspace, chunk); payload carries <code>workspace_id</code> and <code>uploaded_at</code></span></li>
+  </ol>
+ </div>
+</section>
+
+<section class="band" id="answer">
+ <div class="wrap">
+  <h2>Answer: hybrid retrieval, then generation with sources</h2>
+  <p>Dense vectors find meaning, BM25 finds exact terms such as function names or error codes. Reciprocal Rank Fusion merges the two lists by rank, so their different score scales never need calibrating: score = Σ 1 / (60 + rank).</p>
+  <ol class="steps">
+   <li><b>Question</b><span>From the chat box, with the workspace ID</span></li>
+   <li><b>HyDE (optional)</b><span>Gemini drafts a 2-sentence answer; its embedding is used for search</span></li>
+   <li class="key"><b>Dense top 20</b><span>Qdrant cosine search, only this workspace's unexpired chunks</span></li>
+   <li class="key"><b>Keyword top 20</b><span>BM25 over this workspace's chunks only, index cached 5 min</span></li>
+   <li><b>Fuse</b><span>Reciprocal Rank Fusion, k = 60</span></li>
+   <li><b>Rerank (optional)</b><span>Gemini scores each candidate 0–10; the best 4 by default</span></li>
+   <li><b>Generate</b><span>Gemini streams tokens over SSE, then the sources with file and page</span></li>
+  </ol>
+ </div>
+</section>
+
+<section class="band alt" id="privacy">
+ <div class="wrap two">
+  <div>
+   <h2>Private workspaces that empty themselves</h2>
+   <p>The page creates a random ID for each browser tab and sends it as <code>X-Workspace-Id</code> on every call. The API rejects requests without one. Every chunk is stored with that ID and its upload time, and <mark>every read filters on both</mark>: list, search, BM25, page view, insights, the agent's document tool and the LangChain retriever.</p>
+   <p>Qdrant Cloud runs the collection in strict mode, which rejects filters on fields without a payload index, so the API creates the indexes at startup. A document stops appearing the moment it turns 2 hours old, and a cleanup job deletes it from Qdrant.</p>
+   <div class="tl" aria-label="Document lifetime">
+    <div class="bar"><div class="live">Visible only in your tab</div><div class="gone">Deleted</div></div>
+    <div class="ticks"><span>Upload</span><span>2 h, then cleanup within 10 min</span></div>
+   </div>
+   <p style="font-size:14.5px;color:var(--mute)">If the API is asleep at the 2-hour mark, the chunks are already hidden from every read and are deleted when it next starts. Refreshing the page starts a new, empty workspace.</p>
+  </div>
+  <div class="scroll">
+   <table class="stack">
+    <thead><tr><th>Concern</th><th>Before</th><th>Now</th></tr></thead>
+    <tbody>
+     <tr><td><b>Who sees an upload</b></td><td>Every visitor</td><td class="now">Only the tab that uploaded it</td></tr>
+     <tr><td><b>Same PDF, two users</b></td><td>Second upload overwrote the first: IDs came from the file's hash</td><td class="now">Two separate copies</td></tr>
+     <tr><td><b>Split chunks</b></td><td>Overwrote each other: point IDs used only 8 hex characters</td><td class="now">Unique UUID per workspace and chunk</td></tr>
+     <tr><td><b>"Clear all"</b></td><td>Deleted every user's documents</td><td class="now">Clears your own; a global wipe needs an admin token</td></tr>
+     <tr><td><b>Storage</b></td><td>Grew forever</td><td class="now">Each upload deleted after 2 hours</td></tr>
+     <tr><td><b>Filters on Qdrant Cloud</b></td><td>Rejected, so the code scanned the whole collection</td><td class="now">Indexed and filtered inside Qdrant</td></tr>
+    </tbody>
+   </table>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="modes">
+ <div class="wrap">
+  <h2>Five query pipelines, one private retriever</h2>
+  <div class="scroll">
+   <table class="stack">
+    <thead><tr><th>Pipeline</th><th>How it works</th><th>Best for</th></tr></thead>
+    <tbody>
+     <tr><td><b>Custom RAG</b> (default)</td><td>Hybrid retrieval, streamed answer over SSE, Mermaid diagrams when useful</td><td>Everyday questions, definitions, summaries</td></tr>
+     <tr><td><b>LangChain RAG</b></td><td>A LangChain LCEL chain over the same hybrid retriever, wrapped as a LangChain retriever</td><td>Comparing against a standard framework chain</td></tr>
+     <tr><td><b>Agent (LangGraph)</b></td><td>ReAct loop choosing between searching your documents, DuckDuckGo and a calculator</td><td>Questions that need the web or arithmetic</td></tr>
+     <tr><td><b>Chain-of-Thought</b></td><td>Reasons step by step in a scratchpad before answering</td><td>Comparisons and multi-step questions</td></tr>
+     <tr><td><b>Structured Output</b></td><td>Pydantic schema: answer, confidence, citations, whether more context is needed</td><td>When a confidence score matters</td></tr>
+    </tbody>
+   </table>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="feedback">
+ <div class="wrap two">
+  <div>
+   <h2>Feedback becomes training data</h2>
+   <p>Each answer has thumbs up, thumbs down and a correction box. Ratings and corrections are saved in SQLite as preference pairs (question, preferred answer, rejected answer).</p>
+  </div>
+  <div>
+   <p>An offline script, <code>feedback/dpo_trainer.py</code>, uses those pairs for Direct Preference Optimization: a LoRA adapter on Llama-3-8B, nudging answers toward what users preferred without training a separate reward model. Query and ingest metrics go to Weights &amp; Biases when an API key is set.</p>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="online">
+ <div class="wrap">
+  <h2>Staying online on free tiers</h2>
+  <div class="scroll">
+   <table class="stack">
+    <thead><tr><th>Service</th><th>Free-tier rule</th><th>What keeps it available</th></tr></thead>
+    <tbody>
+     <tr><td><b>Qdrant Cloud</b></td><td>Suspended after 1 week without requests, deleted 3 weeks later</td><td>Keep-alive lists collections every 6 hours</td></tr>
+     <tr><td><b>Render (API)</b></td><td>Sleeps after 15 minutes idle; the first request then waits about a minute</td><td>Keep-alive calls <code>/health</code> every 6 hours</td></tr>
+     <tr><td><b>Streamlit Cloud (UI)</b></td><td>Sleeps after hours without visitors</td><td>Keep-alive opens the app and presses its wake-up button if needed</td></tr>
+    </tbody>
+   </table>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="choices">
+ <div class="wrap">
+  <h2>Design choices and why</h2>
+  <div class="dec">
+   <div><b>Hybrid search, not vectors alone</b>Embeddings miss exact identifiers; BM25 misses meaning. Fusing both by rank gets conceptual recall and keyword precision.</div>
+   <div><b>Workspaces as a payload filter</b>One collection with an indexed <code>workspace_id</code>, rather than a collection per user, which a free cluster could not sustain.</div>
+   <div><b>Expire on read, delete later</b>Reads ignore anything older than 2 hours, so expiry is exact even while the cleanup job or the API is asleep.</div>
+   <div><b>PyMuPDF over Camelot</b>Native table extraction avoids Ghostscript subprocesses that pushed the 512 MB container out of memory.</div>
+   <div><b>Shaped for free API limits</b>75 chunks per upload, embedding batches of 25 and at most 2 vision captions keep an upload inside Gemini's free-tier quota.</div>
+  </div>
+ </div>
+</section>
+
+<footer class="band">
+ <div class="wrap">
+  <p>Python, FastAPI, Streamlit, PyMuPDF, Google Gemini (embeddings, generation, vision), Qdrant Cloud, rank-bm25, LangChain, LangGraph, SQLite, Weights &amp; Biases, Docker, Render, GitHub Actions. Parameters on this page are the defaults in <code>config.py</code> and the UI; model names can be changed by environment variables.</p>
+ </div>
+</footer>
+
+<script>
+{
+const label=()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while((p=p.previousElementSibling))i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}};
+label();
+}
+</script>
+</body>
+</html>
