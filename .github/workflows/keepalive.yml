@@ -1,0 +1,81 @@
+# Keeps the free-tier demo available for visitors at any time.
+#  - Qdrant Cloud suspends free clusters after 1 week without requests (and deletes them
+#    3 weeks later), so this sends a request every 6 hours.
+#  - Streamlit Community Cloud puts apps to sleep after ~12 hours without visitors, so this
+#    opens the app and presses the wake-up button if it is asleep.
+# Needs repository secrets QDRANT_URL and QDRANT_API_KEY (Settings > Secrets and variables > Actions).
+name: Keep demo alive
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"   # every 6 hours (UTC)
+  workflow_dispatch:          # "Run workflow" button for a manual run
+
+permissions:
+  contents: read
+  actions: write              # to keep this scheduled workflow enabled (see last job)
+
+jobs:
+  qdrant:
+    name: Ping Qdrant Cloud
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send a request to the cluster
+        env:
+          QDRANT_URL: ${{ secrets.QDRANT_URL }}
+          QDRANT_API_KEY: ${{ secrets.QDRANT_API_KEY }}
+        run: |
+          if [ -z "$QDRANT_URL" ] || [ -z "$QDRANT_API_KEY" ]; then
+            echo "::error::Add QDRANT_URL and QDRANT_API_KEY as repository secrets"; exit 1
+          fi
+          code=$(curl -s -o out.json -w '%{http_code}' --max-time 60 \
+            -H "api-key: $QDRANT_API_KEY" "${QDRANT_URL%/}/collections")
+          echo "Qdrant answered HTTP $code"
+          head -c 400 out.json; echo
+          if [ "$code" != "200" ]; then
+            echo "::error::Qdrant did not answer 200. If the cluster is suspended, reactivate it at https://cloud.qdrant.io"
+            exit 1
+          fi
+
+  streamlit:
+    name: Wake the Streamlit app
+    runs-on: ubuntu-latest
+    env:
+      APP_URL: https://dociq-multimodal-rag.streamlit.app/
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install a headless browser
+        run: pip install playwright==1.49.1 && python -m playwright install --with-deps chromium
+      - name: Open the app and wake it if it is asleep
+        shell: python
+        run: |
+          import os
+          from playwright.sync_api import sync_playwright
+
+          url = os.environ["APP_URL"]
+          with sync_playwright() as p:
+              browser = p.chromium.launch()
+              page = browser.new_page()
+              page.goto(url, wait_until="domcontentloaded", timeout=120_000)
+              page.wait_for_timeout(10_000)
+              wake = page.get_by_role("button", name="get this app back up")
+              if wake.count():
+                  print("App was asleep: pressing the wake-up button")
+                  wake.first.click()
+                  page.wait_for_timeout(120_000)
+                  print("Still showing the wake-up button" if wake.count() else "App is waking / awake")
+              else:
+                  print("App is awake")
+              browser.close()
+
+  stay-enabled:
+    name: Keep this schedule enabled
+    runs-on: ubuntu-latest
+    steps:
+      # GitHub turns off scheduled workflows after 60 days without repository activity;
+      # re-enabling it through the API on every run keeps it on.
+      - run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/keepalive.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
