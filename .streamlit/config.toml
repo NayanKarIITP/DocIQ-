@@ -1,0 +1,13 @@
+# DocIQ's styling (ui/styles.css) is designed for a dark background, so the theme
+# is pinned to dark: otherwise visitors whose browser is in light mode get dark
+# text on the dark sidebar.
+[theme]
+base = "dark"
+primaryColor = "#6366f1"
+backgroundColor = "#0f172a"
+secondaryBackgroundColor = "#1e293b"
+textColor = "#e2e8f0"
+
+[server]
+# Matches the API's MAX_UPLOAD_SIZE_MB (config.py), so the uploader shows the real limit.
+maxUploadSize = 50

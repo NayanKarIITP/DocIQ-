@@ -13,3 +13,4 @@ run.py
 start_qdrant.bat
 start_qdrant.ps1
 .qdrant-initialized
+.streamlit/secrets.toml
