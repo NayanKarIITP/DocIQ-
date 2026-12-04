@@ -249,4 +249,4 @@ Checkpoints are saved to `./checkpoints/dpo-llama3/` and tracked on Weights & Bi
 
 ## 📄 License
 
-Distributed under the **MIT License**. See `LICENSE` for details.
+Copyright (c) 2026 Nayan Kar. **All rights reserved.** This code is public so it can be reviewed, for example by recruiters and interviewers. You may view it and run it locally to evaluate it, but you may not copy, modify, reuse, or submit any part of it as your own work without written permission. See [LICENSE](LICENSE).
