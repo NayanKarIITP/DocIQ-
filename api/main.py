@@ -16,11 +16,13 @@ if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 import json
+import re
+import secrets
 import time
 from contextlib import asynccontextmanager
 from typing import Optional
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from loguru import logger
@@ -35,6 +37,36 @@ from ingestion.parser import DocumentParser
 from retrieval.embedder import GeminiEmbedder
 from retrieval.retriever import Retriever
 from retrieval.vector_store import VectorStore
+
+
+# ── Private workspaces ────────────────────────────────────────────────────
+# Each browser session sends a random X-Workspace-Id. Documents are stored and
+# searched only within that workspace, and expire DOC_TTL_HOURS after upload.
+
+_WORKSPACE_RE = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
+CLEANUP_INTERVAL_SECONDS = 600
+
+
+def workspace_id(x_workspace_id: str = Header(..., alias="X-Workspace-Id")) -> str:
+    if not _WORKSPACE_RE.fullmatch(x_workspace_id):
+        raise HTTPException(400, "X-Workspace-Id must be 16-64 letters, digits, '-' or '_'")
+    return x_workspace_id
+
+
+async def _cleanup_expired() -> int:
+    deleted = await asyncio.to_thread(app.state.vector_store.delete_expired)
+    if deleted:
+        app.state.retriever.invalidate_bm25()
+    return deleted
+
+
+async def _cleanup_loop() -> None:
+    while True:
+        await asyncio.sleep(CLEANUP_INTERVAL_SECONDS)
+        try:
+            await _cleanup_expired()
+        except Exception as e:  # never let the loop die
+            logger.warning(f"Periodic cleanup failed: {e}")
 
 
 # ── App lifespan ──────────────────────────────────────────────────────────
@@ -61,8 +93,14 @@ async def lifespan(app: FastAPI):
         app.state.tracker = None
 
     app.state.vector_store.create_collection()
+    try:
+        await _cleanup_expired()
+    except Exception as e:
+        logger.warning(f"Startup cleanup failed: {e}")
+    cleanup_task = asyncio.create_task(_cleanup_loop())
     logger.success("API ready!")
     yield
+    cleanup_task.cancel()
     logger.info("Shutting down...")
 
 
@@ -129,12 +167,13 @@ async def health():
         "model":          settings.gemini_model,
         "embed_model":    settings.gemini_embed_model,
         "wandb":          tracker_status,
-        "version":        "2.2.0",
+        "doc_ttl_hours":  settings.doc_ttl_hours,
+        "version":        "2.3.0",
     }
 
 
 @app.post("/ingest")
-async def ingest(file: UploadFile = File(...)):
+async def ingest(file: UploadFile = File(...), ws: str = Depends(workspace_id)):
     if not file.filename.lower().endswith(".pdf"):
         raise HTTPException(400, "Only PDF files are supported")
 
@@ -156,24 +195,14 @@ async def ingest(file: UploadFile = File(...)):
             chunks = chunks[:75]
 
         embedded   = await asyncio.to_thread(app.state.embedder.embed_chunks, chunks)
-        count      = await asyncio.to_thread(app.state.vector_store.upsert, embedded)
+        count      = await asyncio.to_thread(app.state.vector_store.upsert, embedded, ws)
 
-        # Update BM25 keyword index for Hybrid Search
+        # This workspace's BM25 keyword index is rebuilt on its next query.
+        app.state.retriever.invalidate_bm25(ws)
         try:
-            new_payloads = [
-                {
-                    "chunk_id": c.chunk_id,
-                    "doc_id": c.doc_id,
-                    "filename": c.filename,
-                    "page_number": c.page_number,
-                    "chunk_type": c.chunk_type.value,
-                    "content": c.content,
-                }
-                for c, _ in embedded
-            ]
-            app.state.retriever.update_bm25(new_payloads)
-        except Exception as bm25_err:
-            logger.warning(f"Could not update BM25 index: {bm25_err}")
+            await _cleanup_expired()
+        except Exception as e:
+            logger.warning(f"Cleanup after ingest failed: {e}")
 
         # W&B tracking
         text_n  = sum(1 for c in chunks if c.chunk_type.value == "text")
@@ -198,6 +227,7 @@ async def ingest(file: UploadFile = File(...)):
             "filename":       file.filename,
             "chunks_indexed": count,
             "breakdown":      {"text": text_n, "image": image_n, "table": table_n},
+            "expires_in_hours": settings.doc_ttl_hours,
         }
     except Exception as e:
         logger.error(f"Ingestion failed: {e}")
@@ -228,12 +258,13 @@ def format_source_dict(c: dict) -> dict:
 
 
 @app.post("/query/sync")
-async def query_sync(request: QueryRequest):
+async def query_sync(request: QueryRequest, ws: str = Depends(workspace_id)):
     """Standard RAG query — custom HyDE + Qdrant pipeline."""
     start = time.time()
     chunks = await asyncio.to_thread(
         app.state.retriever.retrieve,
         question=request.question,
+        workspace_id=ws,
         use_hyde=request.use_hyde,
         rerank=request.use_rerank,
         use_hybrid=request.use_hybrid,
@@ -255,9 +286,9 @@ async def query_sync(request: QueryRequest):
 # ── NEW: LangChain endpoint ───────────────────────────────────────────────
 
 @app.post("/query/langchain")
-async def query_langchain(request: QueryRequest):
+async def query_langchain(request: QueryRequest, ws: str = Depends(workspace_id)):
     """
-    LangChain RetrievalQA pipeline.
+    LangChain LCEL pipeline over the same hybrid retriever (scoped to the workspace).
     Uses the same Qdrant collection but goes through LangChain's
     document loading and chain-of-thought summarization.
     """
@@ -268,8 +299,12 @@ async def query_langchain(request: QueryRequest):
 
     start = time.time()
     try:
-        chain  = build_langchain_rag(top_k=request.top_k or settings.top_k_rerank)
-        result = run_langchain_query(chain, request.question)
+        chain = build_langchain_rag(
+            retriever=app.state.retriever,
+            workspace_id=ws,
+            top_k=request.top_k or settings.top_k_rerank,
+        )
+        result = await asyncio.to_thread(run_langchain_query, chain, request.question)
         _track(app, request.question, [], start, result["answer"])
         return result
     except Exception as e:
@@ -280,7 +315,7 @@ async def query_langchain(request: QueryRequest):
 # ── NEW: LangGraph agent endpoint ─────────────────────────────────────────
 
 @app.post("/query/agent")
-async def query_agent(request: QueryRequest):
+async def query_agent(request: QueryRequest, ws: str = Depends(workspace_id)):
     """
     LangGraph autonomous agent.
     The agent decides whether to search documents, search the web,
@@ -293,7 +328,7 @@ async def query_agent(request: QueryRequest):
 
     start = time.time()
     try:
-        answer = run_agent(request.question)
+        answer = await asyncio.to_thread(run_agent, request.question, ws)
         if isinstance(answer, (list, dict)):
             answer = json.dumps(answer) if isinstance(answer, dict) else "\n".join(str(x) for x in answer)
         answer_str = str(answer)
@@ -311,7 +346,7 @@ async def query_agent(request: QueryRequest):
 # ── NEW: Structured output endpoint ──────────────────────────────────────
 
 @app.post("/query/structured")
-async def query_structured(request: QueryRequest):
+async def query_structured(request: QueryRequest, ws: str = Depends(workspace_id)):
     """
     Returns a structured Pydantic response with:
     - answer (str)
@@ -326,6 +361,7 @@ async def query_structured(request: QueryRequest):
     chunks = await asyncio.to_thread(
         app.state.retriever.retrieve,
         question=request.question,
+        workspace_id=ws,
         use_hyde=request.use_hyde,
         rerank=request.use_rerank,
         use_hybrid=request.use_hybrid,
@@ -350,7 +386,7 @@ async def query_structured(request: QueryRequest):
 # ── NEW: Chain-of-Thought endpoint ────────────────────────────────────────
 
 @app.post("/query/cot")
-async def query_cot(request: QueryRequest):
+async def query_cot(request: QueryRequest, ws: str = Depends(workspace_id)):
     """
     Chain-of-thought prompting.
     Forces the model to reason step-by-step before answering.
@@ -362,6 +398,7 @@ async def query_cot(request: QueryRequest):
     chunks = await asyncio.to_thread(
         app.state.retriever.retrieve,
         question=request.question,
+        workspace_id=ws,
         use_hyde=request.use_hyde,
         rerank=request.use_rerank,
         use_hybrid=request.use_hybrid,
@@ -384,7 +421,7 @@ async def query_cot(request: QueryRequest):
 # ── Existing endpoints (unchanged) ────────────────────────────────────────
 
 @app.post("/query")
-async def query_stream(request: QueryRequest):
+async def query_stream(request: QueryRequest, ws: str = Depends(workspace_id)):
     """Streaming SSE endpoint with JSON packets to preserve newlines and structure."""
     async def token_stream():
         start = time.time()
@@ -393,6 +430,7 @@ async def query_stream(request: QueryRequest):
             chunks = await asyncio.to_thread(
                 app.state.retriever.retrieve,
                 question=request.question,
+                workspace_id=ws,
                 use_hyde=request.use_hyde,
                 rerank=request.use_rerank,
                 use_hybrid=request.use_hybrid,
@@ -439,34 +477,23 @@ async def submit_feedback(request: FeedbackRequest):
 
 
 @app.get("/documents")
-async def list_documents():
-    docs = app.state.vector_store.list_documents()
-    return {"documents": docs, "total": len(docs)}
+async def list_documents(ws: str = Depends(workspace_id)):
+    docs = await asyncio.to_thread(app.state.vector_store.list_documents, ws)
+    return {"documents": docs, "total": len(docs), "ttl_hours": settings.doc_ttl_hours}
 
 
 @app.delete("/documents/{doc_id}")
-async def delete_document(doc_id: str):
-    app.state.vector_store.delete_document(doc_id)
-    try:
-        app.state.retriever._sync_bm25_from_store()
-    except Exception as e:
-        logger.warning(f"Could not re-sync BM25 index after delete: {e}")
+async def delete_document(doc_id: str, ws: str = Depends(workspace_id)):
+    await asyncio.to_thread(app.state.vector_store.delete_document, doc_id, ws)
+    app.state.retriever.invalidate_bm25(ws)
     return {"success": True, "doc_id": doc_id}
 
 
 @app.get("/documents/{doc_id}/insights")
-async def get_document_insights(doc_id: str):
+async def get_document_insights(doc_id: str, ws: str = Depends(workspace_id)):
     """Generate executive summary, cheat sheet definitions, and practice quiz from document chunks."""
-    chunks = await asyncio.to_thread(app.state.vector_store.get_document_chunks, doc_id, limit=20)
-    if not chunks:
-        # Check if doc_id was filename or vice versa
-        all_docs = app.state.vector_store.list_documents()
-        for d in all_docs:
-            if d.get("doc_id") == doc_id or d.get("filename") == doc_id:
-                alt = d.get("filename") if d.get("doc_id") == doc_id else d.get("doc_id")
-                chunks = await asyncio.to_thread(app.state.vector_store.get_document_chunks, alt, limit=20)
-                if chunks:
-                    break
+    # Matches by doc_id or filename, only within this workspace.
+    chunks = await asyncio.to_thread(app.state.vector_store.get_document_chunks, doc_id, ws, 20)
     if not chunks:
         raise HTTPException(404, f"Document '{doc_id}' not found or has no chunks")
 
@@ -522,9 +549,9 @@ OUTPUT FORMAT (in valid JSON only, no markdown codeblocks, just raw JSON):
 
 
 @app.get("/documents/{doc_id_or_filename}/page/{page_number}")
-async def get_document_page(doc_id_or_filename: str, page_number: int):
+async def get_document_page(doc_id_or_filename: str, page_number: int, ws: str = Depends(workspace_id)):
     """Retrieve all content, tables, and images extracted from a specific document page."""
-    chunks = await asyncio.to_thread(app.state.vector_store.get_page_chunks, doc_id_or_filename, page_number)
+    chunks = await asyncio.to_thread(app.state.vector_store.get_page_chunks, doc_id_or_filename, page_number, ws)
     if not chunks:
         raise HTTPException(404, f"No content found for '{doc_id_or_filename}' on page {page_number}")
     filename = chunks[0].get("filename", "Document")
@@ -539,21 +566,30 @@ async def get_document_page(doc_id_or_filename: str, page_number: int):
 
 
 @app.delete("/documents/all/clear")
-async def clear_all_documents():
-    app.state.vector_store.delete_all()
-    try:
-        app.state.retriever._sync_bm25_from_store()
-    except Exception as e:
-        logger.warning(f"Could not re-sync BM25 index after clear: {e}")
-    return {"success": True, "message": "All documents cleared"}
+async def clear_my_documents(ws: str = Depends(workspace_id)):
+    """Delete every document in the caller's own workspace."""
+    await asyncio.to_thread(app.state.vector_store.delete_workspace, ws)
+    app.state.retriever.invalidate_bm25(ws)
+    return {"success": True, "message": "Your documents were cleared"}
+
+
+@app.delete("/admin/clear-all")
+async def admin_clear_all(x_admin_token: str = Header("", alias="X-Admin-Token")):
+    """Wipe every workspace. Disabled unless ADMIN_TOKEN is set; requires that token."""
+    if not settings.admin_token or not secrets.compare_digest(x_admin_token, settings.admin_token):
+        raise HTTPException(403, "Forbidden")
+    await asyncio.to_thread(app.state.vector_store.delete_all)
+    app.state.retriever.invalidate_bm25()
+    return {"success": True, "message": "All workspaces cleared"}
 
 
 @app.get("/stats")
-async def get_stats():
+async def get_stats(ws: str = Depends(workspace_id)):
     feedback_stats = await app.state.feedback.get_stats()
+    docs = await asyncio.to_thread(app.state.vector_store.list_documents, ws)
     return {
-        "chunks_indexed": app.state.vector_store.count(),
-        "documents":      len(app.state.vector_store.list_documents()),
+        "chunks_indexed": await asyncio.to_thread(app.state.vector_store.count, ws),
+        "documents":      len(docs),
         **feedback_stats,
     }
 
@@ -564,7 +600,7 @@ async def list_techniques():
     return {
         "modes": [
             {"endpoint": "/query/sync",       "name": "Custom RAG",       "description": "HyDE + Qdrant + Gemini reranking"},
-            {"endpoint": "/query/langchain",  "name": "LangChain RAG",    "description": "LangChain RetrievalQA pipeline"},
+            {"endpoint": "/query/langchain",  "name": "LangChain RAG",    "description": "LangChain LCEL pipeline"},
             {"endpoint": "/query/agent",      "name": "LangGraph Agent",  "description": "Autonomous ReAct agent with 3 tools"},
             {"endpoint": "/query/structured", "name": "Structured Output","description": "Pydantic response with confidence score"},
             {"endpoint": "/query/cot",        "name": "Chain-of-Thought", "description": "Step-by-step reasoning before answer"},

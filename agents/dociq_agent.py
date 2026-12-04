@@ -18,7 +18,7 @@ Why this matters for your resume:
 
 Usage:
     from agents.dociq_agent import run_agent
-    answer = run_agent("What was the revenue, and how does it compare to inflation?")
+    answer = run_agent("What was the revenue, and how does it compare to inflation?", workspace_id="<browser session id>")
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ import operator
 from typing import Annotated, TypedDict
 
 from langchain_core.messages import BaseMessage, HumanMessage, AIMessage
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.graph import StateGraph, END
@@ -38,12 +39,16 @@ from config import settings
 # ── Tool 1: Document search ───────────────────────────────────────────────
 
 @tool
-def search_documents(query: str) -> str:
+def search_documents(query: str, config: RunnableConfig) -> str:
     """
     Search the indexed PDF documents for relevant information.
     Use this for questions about uploaded documents, their content,
     specific facts, tables, or figures mentioned in the documents.
     """
+    # Injected by run_agent (not visible to the model): only this user's documents.
+    workspace_id = (config or {}).get("configurable", {}).get("workspace_id")
+    if not workspace_id:
+        return "No documents are available in this session."
     try:
         import google.generativeai as genai
         genai.configure(api_key=settings.gemini_api_key)
@@ -55,7 +60,7 @@ def search_documents(query: str) -> str:
         vs = VectorStore()
 
         query_emb = embedder.embed_query(query)
-        results = vs.search(query_embedding=query_emb, top_k=3)
+        results = vs.search(query_embedding=query_emb, workspace_id=workspace_id, top_k=3)
 
         if not results:
             return "No relevant documents found in the indexed collection."
@@ -210,7 +215,7 @@ def _normalize_content_to_str(content) -> str:
     return str(content) if content is not None else ""
 
 
-def run_agent(question: str, max_steps: int = 10) -> str:
+def run_agent(question: str, workspace_id: str, max_steps: int = 10) -> str:
     """
     Run a question through the autonomous agent.
 
@@ -220,8 +225,9 @@ def run_agent(question: str, max_steps: int = 10) -> str:
     3. Return a final synthesized answer
 
     Args:
-        question  : user's natural language question
-        max_steps : safety limit on agent iterations
+        question     : user's natural language question
+        workspace_id : the user's private workspace (document search is limited to it)
+        max_steps    : safety limit on agent iterations
 
     Returns:
         Final answer string from the agent
@@ -232,7 +238,7 @@ def run_agent(question: str, max_steps: int = 10) -> str:
         agent = get_agent()
         result = agent.invoke(
             {"messages": [HumanMessage(content=question)]},
-            config={"recursion_limit": max_steps},
+            config={"recursion_limit": max_steps, "configurable": {"workspace_id": workspace_id}},
         )
         # Last message is the final agent response
         final = result["messages"][-1]
@@ -248,6 +254,7 @@ def run_agent(question: str, max_steps: int = 10) -> str:
 
 def run_agent_with_history(
     question: str,
+    workspace_id: str,
     history: list[dict] | None = None,
     max_steps: int = 10,
 ) -> str:
@@ -278,7 +285,7 @@ def run_agent_with_history(
         agent = get_agent()
         result = agent.invoke(
             {"messages": messages},
-            config={"recursion_limit": max_steps},
+            config={"recursion_limit": max_steps, "configurable": {"workspace_id": workspace_id}},
         )
         final = result["messages"][-1]
         raw_content = final.content if hasattr(final, "content") else str(final)

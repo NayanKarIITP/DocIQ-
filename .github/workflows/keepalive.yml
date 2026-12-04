@@ -1,6 +1,7 @@
 # Keeps the free-tier demo available for visitors at any time.
 #  - Qdrant Cloud suspends free clusters after 1 week without requests (and deletes them
 #    3 weeks later), so this sends a request every 6 hours.
+#  - The FastAPI backend on Render's free plan sleeps after 15 minutes idle, so this wakes it.
 #  - Streamlit Community Cloud puts apps to sleep after ~12 hours without visitors, so this
 #    opens the app and presses the wake-up button if it is asleep.
 # Needs repository secrets QDRANT_URL and QDRANT_API_KEY (Settings > Secrets and variables > Actions).
@@ -36,6 +37,20 @@ jobs:
             echo "::error::Qdrant did not answer 200. If the cluster is suspended, reactivate it at https://cloud.qdrant.io"
             exit 1
           fi
+
+  api:
+    name: Wake the Render API
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call /health (a free Render service sleeps after 15 min idle; waking takes ~1 min)
+        run: |
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o out.json -w '%{http_code}' --max-time 90 https://dociq-api.onrender.com/health || true)
+            echo "attempt $i: HTTP $code"
+            if [ "$code" = "200" ]; then head -c 300 out.json; echo; exit 0; fi
+            sleep 20
+          done
+          echo "::error::DocIQ API did not answer /health"; exit 1
 
   streamlit:
     name: Wake the Streamlit app

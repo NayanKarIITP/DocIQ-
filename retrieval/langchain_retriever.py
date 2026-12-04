@@ -10,75 +10,85 @@ Why add this:
 
 The API exposes both modes:
   POST /query/sync          → custom pipeline (HyDE + Qdrant)
-  POST /query/langchain     → LangChain pipeline (same Qdrant collection)
+  POST /query/langchain     → LangChain pipeline (same hybrid retrieval, same workspace)
 
 Usage:
     from retrieval.langchain_retriever import build_langchain_rag, run_langchain_query
-    chain = build_langchain_rag()
+    chain = build_langchain_rag(retriever=app_retriever, workspace_id="<browser session id>")
     answer = run_langchain_query(chain, "What is a primary key?")
 """
 
 from __future__ import annotations
-from typing import Optional
+from typing import Any, Optional
 from loguru import logger
 
 from config import settings
 
 
 def build_langchain_rag(
+    retriever,
+    workspace_id: str,
     top_k: int = 5,
-    chain_type: str = "stuff",
 ):
     """
-    Build a LangChain RetrievalQA chain backed by the same Qdrant
-    collection that the custom pipeline uses.
+    Build a LangChain (LCEL) RAG chain over the user's own documents.
+
+    Retrieval goes through DocIQ's hybrid retriever (Qdrant dense + BM25),
+    wrapped as a LangChain BaseRetriever and limited to one workspace, so
+    LangChain mode never sees another user's documents. Only langchain-core
+    is needed, so it works on LangChain 0.3 and 1.x alike.
 
     Args:
-        top_k      : number of chunks to retrieve
-        chain_type : 'stuff' (concat all chunks) or 'map_reduce'
+        retriever    : the app's retrieval.retriever.Retriever
+        workspace_id : the user's private workspace
+        top_k        : number of chunks to retrieve
 
     Returns:
-        A LangChain RetrievalQA chain ready for .invoke()
+        A runnable: chain.invoke(question) -> {"question", "docs", "answer"}
     """
     try:
-        from langchain_google_genai import (
-            GoogleGenerativeAIEmbeddings,
-            ChatGoogleGenerativeAI,
-        )
-        from langchain_qdrant import QdrantVectorStore
-        from langchain.chains import RetrievalQA
+        from langchain_core.documents import Document
+        from langchain_core.output_parsers import StrOutputParser
         from langchain_core.prompts import PromptTemplate
+        from langchain_core.retrievers import BaseRetriever
+        from langchain_core.runnables import RunnableLambda, RunnableParallel, RunnablePassthrough
+        from langchain_google_genai import ChatGoogleGenerativeAI
     except ImportError as e:
         raise ImportError(
-            f"LangChain packages missing. Run:\n"
-            f"pip install langchain langchain-google-genai langchain-qdrant\n"
+            "LangChain packages missing. Run: "
+            "pip install langchain-core langchain-google-genai. "
             f"Original error: {e}"
         )
 
     logger.info("Building LangChain RAG chain...")
 
-    # ── Embeddings ────────────────────────────────────────────────
-    embeddings = GoogleGenerativeAIEmbeddings(
-        model=f"models/{settings.gemini_embed_model}",
-        google_api_key=settings.gemini_api_key,
-    )
+    class WorkspaceRetriever(BaseRetriever):
+        """LangChain adapter over DocIQ's hybrid retriever, scoped to one workspace."""
 
-    # ── Vector store (connects to existing Qdrant collection) ─────
-    vectorstore = QdrantVectorStore.from_existing_collection(
-        embedding=embeddings,
-        collection_name=settings.qdrant_collection,
-        url=f"http://{settings.qdrant_host}:{settings.qdrant_port}",
-    )
+        hybrid: Any
+        workspace: str
+        k: int = 5
 
-    # ── LLM ───────────────────────────────────────────────────────
+        def _get_relevant_documents(self, query: str, *, run_manager=None) -> list:
+            chunks = self.hybrid.retrieve(
+                question=query, workspace_id=self.workspace, top_k=self.k, use_hyde=False, rerank=False
+            )
+            return [
+                Document(
+                    page_content=str(c.get("content", "")),
+                    metadata={k: v for k, v in c.items() if k not in ("content", "image_b64")},
+                )
+                for c in chunks
+            ]
+
     llm = ChatGoogleGenerativeAI(
         model=settings.gemini_model,
         google_api_key=settings.gemini_api_key,
         temperature=0.1,
     )
 
-    # ── Prompt with citation instruction ─────────────────────────
-    prompt_template = """You are a precise document assistant.
+    prompt = PromptTemplate.from_template(
+        """You are a precise document assistant.
 Answer ONLY from the provided context. Cite sources as [doc: filename, page: N].
 If the context doesn't contain the answer, say so clearly.
 
@@ -88,22 +98,21 @@ Context:
 Question: {question}
 
 Answer:"""
-
-    prompt = PromptTemplate(
-        input_variables=["context", "question"],
-        template=prompt_template,
     )
 
-    # ── RetrievalQA chain ─────────────────────────────────────────
-    chain = RetrievalQA.from_chain_type(
-        llm=llm,
-        chain_type=chain_type,
-        retriever=vectorstore.as_retriever(
-            search_type="similarity",
-            search_kwargs={"k": top_k},
-        ),
-        chain_type_kwargs={"prompt": prompt},
-        return_source_documents=True,
+    def format_docs(inputs: dict) -> dict:
+        separator = chr(10) * 2 + "---" + chr(10) * 2
+        context = separator.join(
+            f"[{d.metadata.get('filename', '?')} p.{d.metadata.get('page_number', '?')}]{chr(10)}{d.page_content}"
+            for d in inputs["docs"]
+        )
+        return {"context": context, "question": inputs["question"]}
+
+    chain = RunnableParallel(
+        docs=WorkspaceRetriever(hybrid=retriever, workspace=workspace_id, k=top_k),
+        question=RunnablePassthrough(),
+    ) | RunnablePassthrough.assign(
+        answer=RunnableLambda(format_docs) | prompt | llm | StrOutputParser()
     )
 
     logger.success("LangChain RAG chain ready")
@@ -121,19 +130,19 @@ def run_langchain_query(chain, question: str) -> dict:
           "mode": "langchain"
         }
     """
-    result = chain.invoke({"query": question})
+    result = chain.invoke(question)
 
     sources = []
-    for doc in result.get("source_documents", []):
+    for doc in result.get("docs", []):
         sources.append({
             "filename": doc.metadata.get("filename", "unknown"),
             "page":     doc.metadata.get("page_number", "?"),
             "content":  doc.page_content[:200],
-            "chunk_id": doc.metadata.get("chunk_id", "")[:8],
+            "chunk_id": str(doc.metadata.get("chunk_id", ""))[:8],
         })
 
     return {
-        "answer":  result["result"],
+        "answer":  result["answer"],
         "sources": sources,
         "mode":    "langchain",
     }

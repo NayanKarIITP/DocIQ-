@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     app_env: str = "development"
     log_level: str = "INFO"
     max_upload_size_mb: int = 50
+    # Uploaded documents are private to the uploader's workspace and deleted this many hours after upload.
+    doc_ttl_hours: float = 2.0
+    # Required for DELETE /admin/clear-all (wipes every workspace). Empty = endpoint disabled.
+    admin_token: str = ""
     chunk_size: int = 1200
     chunk_overlap: int = 120
     top_k_retrieval: int = 20

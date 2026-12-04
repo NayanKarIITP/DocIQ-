@@ -29,6 +29,7 @@
 - **Instant Document Intelligence:** One-click generation of 3-bullet Executive Summaries, Key Concepts Cheat Sheets, and Practice/Interview Quizzes with interactive answer reveals.
 - **Interactive Citation & Page Visualizer:** Inspect exact source citations with relevance scores, page context drawers, and excerpt deep-dives.
 - **Continuous Alignment (LoRA + DPO):** Captures user feedback (👍/👎 + corrections) into a preference dataset for Direct Preference Optimization (DPO) fine-tuning on Llama-3-8B.
+- **Private, Self-Cleaning Workspaces:** Each browser session gets its own random workspace ID. Every chunk is stored with that ID and its upload time, and every read (dense search, BM25, page view, insights, agent tool, LangChain) is filtered on both, so visitors never see each other's documents. Uploads disappear after 2 hours (`DOC_TTL_HOURS`) and a background job deletes them from Qdrant to keep storage bounded.
 - **Production-Ready Backend:** Built on asynchronous FastAPI with Server-Sent Events (SSE) token streaming, Docker containerization, and memory-safe operation under 512MB RAM constraints.
 
 ---
@@ -156,6 +157,8 @@ multimodal-rag/
 
 ## 🔌 API Reference
 
+All document and query endpoints require an `X-Workspace-Id` header (16–64 letters, digits, `-`, `_`). The Streamlit UI sends a random one per browser session; documents are only visible inside the workspace that uploaded them and expire after `DOC_TTL_HOURS` (default 2).
+
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
 | `POST` | `/ingest` | Uploads and indexes a PDF into typed chunks (text, tables, figures). |
@@ -164,10 +167,11 @@ multimodal-rag/
 | `POST` | `/query/agent` | LangGraph autonomous multi-tool agent query. |
 | `POST` | `/query/cot` | Chain-of-thought step-by-step reasoning query. |
 | `POST` | `/query/structured` | Returns Pydantic typed response with confidence score (0–100%). |
-| `GET` | `/documents` | Lists all indexed documents in Qdrant Cloud. |
+| `GET` | `/documents` | Lists the caller's documents, with when each one expires. |
 | `GET` | `/documents/{doc_id}/insights` | Generates Executive Summary, Cheat Sheet, and Practice Quiz. |
 | `GET` | `/documents/{doc_id}/page/{page}` | Retrieves all extracted multimodal blocks for a specific page. |
-| `DELETE` | `/documents/{doc_id}` | Removes a document and its embeddings from Qdrant and BM25 index. |
+| `DELETE` | `/documents/{doc_id}` | Removes one of the caller's documents and its embeddings. |
+| `DELETE` | `/documents/all/clear` | Removes all of the caller's documents. |
 | `POST` | `/feedback` | Logs user upvote/downvote and correction for continuous DPO training. |
 | `GET` | `/health` | Live system health, vector count, and active model telemetry. |
 
@@ -196,6 +200,8 @@ QDRANT_COLLECTION=multimodal_rag
 # Application Config
 APP_ENV=production
 MAX_UPLOAD_SIZE_MB=50
+DOC_TTL_HOURS=2          # uploads are deleted this long after upload
+# ADMIN_TOKEN=...        # optional: enables DELETE /admin/clear-all (X-Admin-Token header)
 ```
 
 ### 3. Install Dependencies

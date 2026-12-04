@@ -139,7 +139,7 @@ async def run_quickstart():
 
     # ── Step 5: Store in Qdrant ───────────────────────────────
     print("\n[5/7] Storing in Qdrant...")
-    count = vs.upsert(chunks_with_embeddings)
+    count = vs.upsert(chunks_with_embeddings, workspace_id="quickstart-local-workspace")
     print(f"  ✓ Stored {count} chunks  |  Total in index: {vs.count()}")
 
     # ── Step 6: Query ─────────────────────────────────────────
@@ -147,7 +147,7 @@ async def run_quickstart():
     question = "What evaluation scores did the system achieve?"
     print(f"  Question: {question}\n")
 
-    retrieved = retriever.retrieve(question, use_hyde=True, rerank=True, top_k=3)
+    retrieved = retriever.retrieve(question, workspace_id="quickstart-local-workspace", use_hyde=True, rerank=True, top_k=3)
     print(f"  Retrieved {len(retrieved)} chunks\n")
 
     print("  Answer (streaming):")

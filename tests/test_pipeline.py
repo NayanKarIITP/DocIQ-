@@ -121,38 +121,46 @@ class TestTextChunker:
 
 class TestVectorStore:
     @patch("retrieval.vector_store.QdrantClient")
-    def test_upsert_converts_chunk_id_to_int(self, mock_qdrant):
+    def test_upsert_stamps_workspace_and_uses_unique_point_ids(self, mock_qdrant):
         from ingestion.parser import ChunkType, DocumentChunk
-        from retrieval.vector_store import VectorStore
+        from retrieval.vector_store import VectorStore, point_id_for
 
         vs = VectorStore()
         vs.client = MagicMock()
         vs.client.get_collections.return_value = MagicMock(collections=[])
 
-        chunk = DocumentChunk(
-            chunk_id="a1b2c3d4e5f60000",  # valid hex
-            doc_id="doc1", filename="f.pdf",
-            page_number=1, chunk_type=ChunkType.TEXT,
-            content="test content"
-        )
-        embedding = [0.1] * 768
+        chunks = [
+            DocumentChunk(
+                chunk_id=f"a1b2c3d4e5f60000-split{i}",  # same 8-char prefix
+                doc_id="doc1", filename="f.pdf",
+                page_number=1, chunk_type=ChunkType.TEXT,
+                content=f"test content {i}",
+            )
+            for i in range(2)
+        ]
+        vs.upsert([(c, [0.1] * 768) for c in chunks], workspace_id="ws-1234567890abcdef")
 
-        vs.upsert([(chunk, embedding)])
-        vs.client.upsert.assert_called_once()
+        points = vs.client.upsert.call_args.kwargs["points"]
+        assert len({p.id for p in points}) == 2  # split chunks no longer overwrite each other
+        assert points[0].id == point_id_for("ws-1234567890abcdef", chunks[0].chunk_id)
+        assert point_id_for("ws-other-00000000", chunks[0].chunk_id) != points[0].id
+        assert all(p.payload["workspace_id"] == "ws-1234567890abcdef" for p in points)
+        assert all(isinstance(p.payload["uploaded_at"], int) for p in points)
 
     @patch("retrieval.vector_store.QdrantClient")
-    def test_search_returns_list(self, mock_qdrant):
+    def test_search_is_filtered_to_the_workspace(self, mock_qdrant):
         from retrieval.vector_store import VectorStore
 
         vs = VectorStore()
-        mock_hit = MagicMock()
-        mock_hit.payload = {"content": "test", "chunk_id": "abc"}
-        mock_hit.score = 0.95
-        vs.client.search.return_value = [mock_hit]
+        vs._created = True
+        mock_hit = MagicMock(payload={"content": "test", "chunk_id": "abc"}, score=0.95)
+        vs.client.query_points.return_value = MagicMock(points=[mock_hit])
 
-        results = vs.search([0.1] * 768, top_k=5)
-        assert isinstance(results, list)
-        # assert results[0]["score"] == 0.95
+        results = vs.search([0.1] * 768, workspace_id="ws-1234567890abcdef", top_k=5)
+        assert results[0]["score"] == 0.95
+        must = vs.client.query_points.call_args.kwargs["query_filter"].must
+        assert any(c.key == "workspace_id" and c.match.value == "ws-1234567890abcdef" for c in must)
+        assert any(c.key == "uploaded_at" for c in must)
 
 
 # ── Generator tests (mocked Gemini) ──────────────────────────────────────
@@ -234,11 +242,13 @@ class TestAPI:
 
             mock_vs.return_value.count.return_value = 42
             mock_vs.return_value.create_collection.return_value = None
+            mock_vs.return_value.delete_expired.return_value = 0
 
             from api.main import app
-            async with AsyncClient(
-                transport=ASGITransport(app=app), base_url="http://test"
-            ) as client:
-                resp = await client.get("/health")
-                # May be 200 or 503 depending on mock setup
-                assert resp.status_code in (200, 503)
+            async with app.router.lifespan_context(app):  # runs startup, like the real server
+                async with AsyncClient(
+                    transport=ASGITransport(app=app), base_url="http://test"
+                ) as client:
+                    resp = await client.get("/health")
+                    assert resp.status_code == 200
+                    assert resp.json()["chunks_indexed"] == 42

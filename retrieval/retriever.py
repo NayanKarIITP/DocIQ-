@@ -9,6 +9,8 @@ using Reciprocal Rank Fusion (RRF) and optional Gemini Reranking.
 from __future__ import annotations
 import json
 import re
+import threading
+import time
 from typing import Optional, List, Dict, Any
 import google.generativeai as genai
 from loguru import logger
@@ -27,41 +29,50 @@ class Retriever:
         genai.configure(api_key=settings.gemini_api_key, transport="rest")
         self.model = genai.GenerativeModel(f"models/{settings.gemini_model}")
 
-        # Initialize BM25 searcher
-        self.bm25_searcher = BM25Searcher()
-        self._sync_bm25_from_store()
+        # One small BM25 index per workspace, built from that workspace's chunks on
+        # first use and dropped when its documents change or after a few minutes.
+        self._bm25_cache: Dict[str, tuple[float, BM25Searcher]] = {}
+        self._bm25_lock = threading.Lock()
+        self.bm25_cache_seconds = 300
 
         logger.info(f"Retriever ready — hybrid search active (model: {settings.gemini_model})")
 
-    def _sync_bm25_from_store(self) -> None:
-        """Load existing chunks from Qdrant into BM25 index."""
-        try:
-            chunks = self.vector_store.get_all_chunks(limit=10000)
-            if chunks:
-                self.bm25_searcher.build_index(chunks)
-                logger.info(f"Synced {len(chunks)} chunks from Qdrant into BM25 index")
-        except Exception as e:
-            logger.warning(f"Could not sync BM25 index from Qdrant: {e}")
+    def invalidate_bm25(self, workspace_id: Optional[str] = None) -> None:
+        """Forget a workspace's BM25 index (or all of them) after documents change."""
+        with self._bm25_lock:
+            if workspace_id is None:
+                self._bm25_cache.clear()
+            else:
+                self._bm25_cache.pop(workspace_id, None)
 
-    def update_bm25(self, new_chunks: List[Dict[str, Any]]) -> None:
-        """Add newly indexed chunks into the in-memory BM25 index."""
-        try:
-            self.bm25_searcher.add_chunks(new_chunks)
-            logger.info(f"Updated BM25 index with {len(new_chunks)} new chunks")
-        except Exception as e:
-            logger.error(f"Failed to update BM25 index: {e}")
+    def _bm25_for(self, workspace_id: str) -> BM25Searcher:
+        now = time.monotonic()
+        with self._bm25_lock:
+            cached = self._bm25_cache.get(workspace_id)
+            if cached and now - cached[0] < self.bm25_cache_seconds:
+                return cached[1]
+            # Drop stale entries so memory stays bounded.
+            for ws in [w for w, (t, _) in self._bm25_cache.items() if now - t >= self.bm25_cache_seconds]:
+                del self._bm25_cache[ws]
+        searcher = BM25Searcher(self.vector_store.get_all_chunks(workspace_id, limit=5000))
+        with self._bm25_lock:
+            self._bm25_cache[workspace_id] = (now, searcher)
+        return searcher
 
     def retrieve(
         self,
         question: str,
+        workspace_id: str,
         top_k: Optional[int] = None,
         use_hyde: bool = False,
         rerank: bool = False,
         use_hybrid: bool = True,
     ) -> List[Dict[str, Any]]:
         """
-        Retrieve chunks using Hybrid Search (Dense + BM25 with RRF).
+        Retrieve chunks from one workspace using Hybrid Search (Dense + BM25 with RRF).
         """
+        if not workspace_id:
+            raise ValueError("workspace_id is required")
         top_k = top_k or settings.top_k_rerank
         initial_k = settings.top_k_retrieval
 
@@ -74,6 +85,7 @@ class Retriever:
             try:
                 dense_candidates = self.vector_store.search(
                     query_embedding=query_emb,
+                    workspace_id=workspace_id,
                     top_k=initial_k,
                 )
             except Exception as e:
@@ -82,8 +94,13 @@ class Retriever:
         # --------------------------------------------------------
         # 2. Sparse Keyword Search (BM25)
         # --------------------------------------------------------
-        if use_hybrid and self.bm25_searcher and self.bm25_searcher.chunks:
-            bm25_candidates = self.bm25_searcher.search(query=question, top_k=initial_k)
+        bm25 = self._bm25_for(workspace_id) if use_hybrid else None
+        if bm25 is not None and bm25.chunks:
+            cutoff = time.time() - self.vector_store.ttl_seconds
+            bm25_candidates = [
+                c for c in bm25.search(query=question, top_k=initial_k)
+                if int(c.get("uploaded_at") or 0) >= cutoff
+            ]
 
             # ----------------------------------------------------
             # 3. Reciprocal Rank Fusion (RRF)

@@ -136,40 +136,63 @@
 """
 retrieval/vector_store.py
 
-Persistent Qdrant vector store for DocIQ.
+Qdrant vector store for DocIQ, with private per-user workspaces.
 
-Qdrant runs locally at:
-    http://localhost:6333
+Every chunk is stored with:
+  workspace_id  random ID of the browser session that uploaded it
+  uploaded_at   Unix time of the upload
 
-Unlike the previous implementation, this file does NOT use
-QdrantClient(":memory:"). Therefore vectors persist even when
-FastAPI is restarted.
+Every read filters on both, so a user only ever sees their own documents, and
+documents stop being visible DOC_TTL_HOURS after upload. `delete_expired()` then
+removes them from Qdrant to free storage.
+
+Qdrant Cloud runs collections in strict mode, which rejects filters on fields
+without a payload index, so `create_collection()` creates the indexes it needs.
 """
 
-from loguru import logger
+import time
+import uuid
 
+from loguru import logger
 from qdrant_client import QdrantClient
 from qdrant_client.models import (
     Distance,
     FieldCondition,
     Filter,
     FilterSelector,
+    IsEmptyCondition,
     MatchValue,
-    PointIdsList,
+    PayloadField,
+    PayloadSchemaType,
     PointStruct,
+    Range,
     VectorParams,
 )
 
 from config import settings
 
+# Fields that are filtered on, and the index type each one needs.
+PAYLOAD_INDEXES = {
+    "workspace_id": PayloadSchemaType.KEYWORD,
+    "doc_id": PayloadSchemaType.KEYWORD,
+    "filename": PayloadSchemaType.KEYWORD,
+    "chunk_type": PayloadSchemaType.KEYWORD,
+    "page_number": PayloadSchemaType.INTEGER,
+    "uploaded_at": PayloadSchemaType.INTEGER,
+}
+
+# Namespace for deterministic point IDs (uuid5 of workspace + chunk).
+_POINT_NAMESPACE = uuid.UUID("0b0f5a4e-6d1c-4c8e-9a51-6f2a8d4c3e10")
+
+
+def point_id_for(workspace_id: str, chunk_id: str) -> str:
+    """Unique per workspace and per chunk, so two users uploading the same PDF never collide."""
+    return str(uuid.uuid5(_POINT_NAMESPACE, f"{workspace_id}:{chunk_id}"))
+
 
 class VectorStore:
 
     def __init__(self):
-
-        # ==========================================================
-        # QDRANT CONNECTION
-        # ==========================================================
         if getattr(settings, "qdrant_url", None):
             self.client = QdrantClient(
                 url=settings.qdrant_url,
@@ -188,760 +211,317 @@ class VectorStore:
 
         self.collection = settings.qdrant_collection
         self.dim = settings.embedding_dim
+        self.ttl_seconds = int(float(settings.doc_ttl_hours) * 3600)
         self._created = False
 
-    # ==============================================================
-    # CREATE / CHECK COLLECTION
-    # ==============================================================
+    # ── Collection and indexes ───────────────────────────────────────────
 
     def create_collection(self, recreate: bool = False) -> None:
-        """
-        Create the collection if it does not exist.
-
-        IMPORTANT:
-        recreate=False by default.
-
-        This prevents the collection from being deleted every time
-        FastAPI starts.
-        """
-
+        """Create the collection if missing (never deletes data unless recreate=True)."""
         try:
+            existing = {c.name for c in self.client.get_collections().collections}
+            if self.collection in existing and recreate:
+                logger.warning(f"Recreating Qdrant collection '{self.collection}'...")
+                self.client.delete_collection(collection_name=self.collection)
+                existing.discard(self.collection)
 
-            # ------------------------------------------------------
-            # Check whether collection already exists
-            # ------------------------------------------------------
-
-            collections = self.client.get_collections()
-
-            existing_collections = {
-                collection.name
-                for collection in collections.collections
-            }
-
-            # ------------------------------------------------------
-            # Collection already exists
-            # ------------------------------------------------------
-
-            if self.collection in existing_collections:
-
-                if recreate:
-
-                    logger.warning(
-                        f"Recreating Qdrant collection "
-                        f"'{self.collection}'..."
-                    )
-
-                    self.client.delete_collection(
-                        collection_name=self.collection
-                    )
-
-                else:
-
-                    self._created = True
-
-                    logger.success(
-                        f"Qdrant collection "
-                        f"'{self.collection}' already exists "
-                        f"(dim={self.dim})"
-                    )
-
-                    return
-
-            # ------------------------------------------------------
-            # Create collection
-            # ------------------------------------------------------
-
-            self.client.create_collection(
-                collection_name=self.collection,
-                vectors_config=VectorParams(
-                    size=self.dim,
-                    distance=Distance.COSINE,
-                ),
-            )
-
+            if self.collection not in existing:
+                self.client.create_collection(
+                    collection_name=self.collection,
+                    vectors_config=VectorParams(size=self.dim, distance=Distance.COSINE),
+                )
+            self._ensure_payload_indexes()
             self._created = True
-
-            logger.success(
-                f"Qdrant collection "
-                f"'{self.collection}' ready "
-                f"(dim={self.dim})"
-            )
-
+            logger.success(f"Qdrant collection '{self.collection}' ready (dim={self.dim})")
         except Exception as e:
-
-            logger.error(
-                f"Failed to create/check Qdrant collection: {e}"
-            )
-
+            logger.error(f"Failed to create/check Qdrant collection: {e}")
             raise
 
-    # ==============================================================
-    # UPSERT
-    # ==============================================================
-
-    def upsert(
-        self,
-        chunks_with_embeddings: list
-    ) -> int:
-        """
-        Insert document chunks and their embeddings into Qdrant.
-        """
-
-        if not chunks_with_embeddings:
-
-            logger.warning(
-                "No chunks with embeddings to upsert."
-            )
-
-            return 0
-
-        # Make sure collection exists.
-        if not self._created:
-
-            self.create_collection(
-                recreate=False
-            )
-
-        points = []
-
-        for chunk, embedding in chunks_with_embeddings:
-
-            try:
-
-                # --------------------------------------------------
-                # Convert chunk ID into deterministic integer ID
-                # --------------------------------------------------
-
-                point_id = int(
-                    chunk.chunk_id[:8],
-                    16
-                )
-
-                # --------------------------------------------------
-                # Create Qdrant point
-                # --------------------------------------------------
-
-                point = PointStruct(
-
-                    id=point_id,
-
-                    vector=list(embedding),
-
-                    payload={
-
-                        "chunk_id": chunk.chunk_id,
-
-                        "doc_id": chunk.doc_id,
-
-                        "filename": chunk.filename,
-
-                        "page_number": chunk.page_number,
-
-                        "chunk_type": (
-                            chunk.chunk_type.value
-                        ),
-
-                        "content": chunk.content,
-
-                        "has_image": (
-                            chunk.image_b64 is not None
-                        ),
-
-                        "image_b64": (
-                            chunk.image_b64 if chunk.image_b64 else None
-                        ),
-
-                        "metadata": chunk.metadata,
-                    },
-                )
-
-                points.append(point)
-
-            except Exception as e:
-
-                logger.error(
-                    f"Failed to prepare chunk "
-                    f"{getattr(chunk, 'chunk_id', 'unknown')}: {e}"
-                )
-
-        if not points:
-
-            logger.warning(
-                "No valid points were prepared for Qdrant."
-            )
-
-            return 0
-
-        # ----------------------------------------------------------
-        # Batch upsert
-        # ----------------------------------------------------------
-
-        for i in range(
-            0,
-            len(points),
-            100
-        ):
-
-            batch = points[
-                i:i + 100
-            ]
-
-            self.client.upsert(
-
+    def _ensure_payload_indexes(self) -> None:
+        try:
+            info = self.client.get_collection(collection_name=self.collection)
+            present = set((info.payload_schema or {}).keys())
+        except Exception:
+            present = set()
+        for field, schema in PAYLOAD_INDEXES.items():
+            if field in present:
+                continue
+            self.client.create_payload_index(
                 collection_name=self.collection,
-
-                points=batch,
-
+                field_name=field,
+                field_schema=schema,
                 wait=True,
             )
+            logger.info(f"Created payload index on '{field}' ({schema.value})")
 
-        logger.success(
-            f"Upserted {len(points)} chunks "
-            f"into Qdrant collection "
-            f"'{self.collection}'"
-        )
-
-        return len(points)
-
-    # ==============================================================
-    # SEARCH
-    # ==============================================================
-
-    def search(
-        self,
-        query_embedding: list,
-        top_k: int = None,
-        filter_doc_id: str = None,
-        filter_chunk_type: str = None,
-    ) -> list:
-        """
-        Search Qdrant using cosine similarity.
-        """
-
-        if not query_embedding:
-
-            logger.warning(
-                "Empty query embedding."
-            )
-
-            return []
-
-        # ----------------------------------------------------------
-        # Make sure collection exists
-        # ----------------------------------------------------------
-
-        if not self._created:
-
-            try:
-
-                self.create_collection(
-                    recreate=False
-                )
-
-            except Exception as e:
-
-                logger.error(
-                    f"Unable to initialize Qdrant "
-                    f"collection before search: {e}"
-                )
-
-                return []
-
-        # ----------------------------------------------------------
-        # Number of results
-        # ----------------------------------------------------------
-
-        top_k = (
-            top_k
-            or settings.top_k_retrieval
-        )
-
-        # ----------------------------------------------------------
-        # Build filters
-        # ----------------------------------------------------------
-
-        must_conditions = []
-
-        if filter_doc_id:
-
-            must_conditions.append(
-                FieldCondition(
-                    key="doc_id",
-                    match=MatchValue(
-                        value=filter_doc_id
-                    ),
-                )
-            )
-
-        if filter_chunk_type:
-
-            must_conditions.append(
-                FieldCondition(
-                    key="chunk_type",
-                    match=MatchValue(
-                        value=filter_chunk_type
-                    ),
-                )
-            )
-
-        query_filter = (
-            Filter(
-                must=must_conditions
-            )
-            if must_conditions
-            else None
-        )
-
-        # ==========================================================
-        # QDRANT QUERY
-        # ==========================================================
-
-        try:
-
-            # ------------------------------------------------------
-            # New qdrant-client API
-            # ------------------------------------------------------
-
-            response = self.client.query_points(
-
-                collection_name=self.collection,
-
-                query=list(query_embedding),
-
-                limit=top_k,
-
-                query_filter=query_filter,
-
-                with_payload=True,
-            )
-
-            results = response.points
-
-            formatted_results = []
-
-            for point in results:
-
-                payload = point.payload or {}
-
-                formatted_results.append(
-                    {
-                        **payload,
-                        "score": point.score,
-                    }
-                )
-
-            logger.info(
-                f"Qdrant search returned "
-                f"{len(formatted_results)} results"
-            )
-
-            return formatted_results
-
-        except AttributeError:
-
-            # ------------------------------------------------------
-            # Fallback for older qdrant-client versions
-            # ------------------------------------------------------
-
-            try:
-
-                results = self.client.search(
-
-                    collection_name=self.collection,
-
-                    query_vector=list(
-                        query_embedding
-                    ),
-
-                    limit=top_k,
-
-                    query_filter=query_filter,
-
-                    with_payload=True,
-                )
-
-                formatted_results = []
-
-                for point in results:
-
-                    payload = point.payload or {}
-
-                    formatted_results.append(
-                        {
-                            **payload,
-                            "score": point.score,
-                        }
-                    )
-
-                return formatted_results
-
-            except Exception as e:
-
-                logger.error(
-                    f"Qdrant search failed: {e}"
-                )
-
-                return []
-
-        except Exception as e:
-
-            logger.error(
-                f"Qdrant query failed: {e}"
-            )
-
-            return []
-
-    # ==============================================================
-    # DELETE DOCUMENT
-    # ==============================================================
-
-    def delete_document(
-        self,
-        doc_id: str
-    ) -> None:
-        """
-        Delete all chunks belonging to a document.
-        """
-        if not self._created:
-            return
-
-        # 1. Attempt delete via FilterSelector
-        try:
-            self.client.delete(
-                collection_name=self.collection,
-                points_selector=FilterSelector(
-                    filter=Filter(
-                        must=[
-                            FieldCondition(
-                                key="doc_id",
-                                match=MatchValue(value=doc_id),
-                            )
-                        ]
-                    )
-                ),
-                wait=True,
-            )
-            logger.success(f"Deleted document {doc_id} using FilterSelector")
-        except Exception as e:
-            logger.warning(f"FilterSelector delete returned error: {e}")
-
-        # 2. Comprehensive fallback: scroll and delete any remaining matching point IDs directly
-        try:
-            offset = None
-            ids_to_delete = []
-            while True:
-                results, offset = self.client.scroll(
-                    collection_name=self.collection,
-                    limit=100,
-                    offset=offset,
-                    with_payload=["doc_id"],
-                )
-                for point in results:
-                    payload = point.payload or {}
-                    if payload.get("doc_id") == doc_id:
-                        ids_to_delete.append(point.id)
-                if offset is None:
-                    break
-
-            if ids_to_delete:
-                self.client.delete(
-                    collection_name=self.collection,
-                    points_selector=PointIdsList(points=ids_to_delete),
-                    wait=True,
-                )
-                logger.success(f"Deleted {len(ids_to_delete)} points by ID for doc_id {doc_id}")
-        except Exception as e:
-            logger.error(f"Error during ID scroll cleanup for {doc_id}: {e}")
-
-    def delete_all(self) -> None:
-        """Clear all vectors from the collection."""
-        try:
-            self.create_collection(recreate=True)
-            logger.success(f"Cleared all vectors from '{self.collection}'")
-        except Exception as e:
-            logger.error(f"Failed to clear all vectors: {e}")
-
-    # ==============================================================
-    # COUNT
-    # ==============================================================
-
-    def count(self) -> int:
-        """
-        Return number of vectors currently stored.
-        """
-
-        if not self._created:
-
-            try:
-
-                self.create_collection(
-                    recreate=False
-                )
-
-            except Exception:
-
-                return 0
-
-        try:
-
-            result = self.client.count(
-                collection_name=self.collection
-            )
-
-            return result.count
-
-        except Exception as e:
-
-            logger.error(
-                f"Failed to count Qdrant points: {e}"
-            )
-
-            return 0
-
-    # ==============================================================
-    # LIST DOCUMENTS
-    # ==============================================================
-
-    def list_documents(self) -> list:
-        """
-        Return unique documents stored in Qdrant.
-        """
-
-        if not self._created:
-
-            try:
-
-                self.create_collection(
-                    recreate=False
-                )
-
-            except Exception:
-
-                return []
-
-        seen = {}
-
-        offset = None
-
-        try:
-
-            while True:
-
-                results, offset = self.client.scroll(
-
-                    collection_name=self.collection,
-
-                    limit=100,
-
-                    offset=offset,
-
-                    with_payload=[
-                        "doc_id",
-                        "filename",
-                    ],
-                )
-
-                for point in results:
-
-                    payload = point.payload or {}
-
-                    doc_id = payload.get(
-                        "doc_id"
-                    )
-
-                    filename = payload.get(
-                        "filename"
-                    )
-
-                    if (
-                        doc_id
-                        and doc_id not in seen
-                    ):
-
-                        seen[doc_id] = filename
-
-                if offset is None:
-
-                    break
-
-            return [
-                {
-                    "doc_id": doc_id,
-                    "filename": filename,
-                }
-
-                for doc_id, filename
-                in seen.items()
-            ]
-
-        except Exception as e:
-
-            logger.error(
-                f"Failed to list Qdrant documents: {e}"
-            )
-
-            return []
-
-    # ==============================================================
-    # GET ALL CHUNKS (FOR BM25 HYBRID SEARCH)
-    # ==============================================================
-
-    def get_all_chunks(self, limit: int = 10000) -> list[dict]:
-        """
-        Scroll all chunk payloads from Qdrant for keyword / BM25 indexing.
-        """
+    def _ready(self) -> bool:
         if not self._created:
             try:
                 self.create_collection(recreate=False)
             except Exception:
-                return []
+                return False
+        return True
 
-        all_chunks = []
+    # ── Filters ──────────────────────────────────────────────────────────
+
+    def _cutoff(self, now: float | None = None) -> int:
+        return int((now if now is not None else time.time()) - self.ttl_seconds)
+
+    def _workspace_filter(self, workspace_id: str, extra: list | None = None, should: list | None = None) -> Filter:
+        """Only this workspace's chunks that have not expired yet."""
+        if not workspace_id:
+            raise ValueError("workspace_id is required")
+        must = [
+            FieldCondition(key="workspace_id", match=MatchValue(value=workspace_id)),
+            FieldCondition(key="uploaded_at", range=Range(gte=self._cutoff())),
+        ]
+        if extra:
+            must.extend(extra)
+        return Filter(must=must, should=should or None)
+
+    @staticmethod
+    def _doc_match(doc_id_or_filename: str) -> list:
+        return [
+            FieldCondition(key="doc_id", match=MatchValue(value=doc_id_or_filename)),
+            FieldCondition(key="filename", match=MatchValue(value=doc_id_or_filename)),
+        ]
+
+    def _scroll(self, scroll_filter: Filter, limit: int, with_payload=True) -> list[dict]:
+        out: list[dict] = []
         offset = None
-
-        try:
-            while True:
-                results, offset = self.client.scroll(
-                    collection_name=self.collection,
-                    limit=min(limit, 500),
-                    offset=offset,
-                    with_payload=True,
-                    with_vectors=False,
-                )
-                for point in results:
-                    payload = point.payload or {}
-                    all_chunks.append(dict(payload))
-
-                if offset is None or len(all_chunks) >= limit:
-                    break
-
-            return all_chunks
-        except Exception as e:
-            logger.error(f"Failed to scroll all Qdrant chunks: {e}")
-            return []
-
-    def get_document_chunks(self, doc_id_or_filename: str, limit: int = 30) -> list[dict]:
-        """Fetch chunks belonging to a specific document with robust scroll fallback."""
-        if not self._created:
-            return []
-        # Attempt 1: Filtered scroll (fastest if indexed)
-        try:
-            results, _ = self.client.scroll(
+        while len(out) < limit:
+            results, offset = self.client.scroll(
                 collection_name=self.collection,
-                scroll_filter=Filter(
-                    should=[
-                        FieldCondition(key="doc_id", match=MatchValue(value=doc_id_or_filename)),
-                        FieldCondition(key="filename", match=MatchValue(value=doc_id_or_filename)),
-                    ]
-                ),
-                limit=limit,
-                with_payload=True,
+                scroll_filter=scroll_filter,
+                limit=min(256, limit - len(out)),
+                offset=offset,
+                with_payload=with_payload,
                 with_vectors=False,
             )
-            if results:
-                return [dict(point.payload or {}) for point in results]
-        except Exception as e:
-            logger.warning(f"Filter scroll failed for {doc_id_or_filename}: {e}")
+            out.extend(dict(p.payload or {}) for p in results)
+            if offset is None or not results:
+                break
+        return out
 
-        # Attempt 2: Sequential scroll matching in Python (100% reliable)
-        try:
-            matched = []
-            offset = None
-            while len(matched) < limit:
-                results, offset = self.client.scroll(
-                    collection_name=self.collection,
-                    limit=100,
-                    offset=offset,
-                    with_payload=True,
-                    with_vectors=False,
-                )
-                for point in results:
-                    p = dict(point.payload or {})
-                    if p.get("doc_id") == doc_id_or_filename or p.get("filename") == doc_id_or_filename:
-                        matched.append(p)
-                        if len(matched) >= limit:
-                            break
-                if offset is None or not results:
-                    break
-            return matched
-        except Exception as e:
-            logger.error(f"Fallback scroll failed for doc {doc_id_or_filename}: {e}")
-            return []
+    # ── Writes ───────────────────────────────────────────────────────────
 
-    def get_page_chunks(self, doc_id_or_filename: str, page_number: int) -> list[dict]:
-        """Fetch all chunks belonging to a specific page of a document by doc_id or filename."""
+    def upsert(self, chunks_with_embeddings: list, workspace_id: str = "local") -> int:
+        """Store chunks for one workspace, stamped with the upload time."""
+        if not chunks_with_embeddings:
+            logger.warning("No chunks with embeddings to upsert.")
+            return 0
         if not self._created:
+            self.create_collection(recreate=False)
+
+        uploaded_at = int(time.time())
+        points = []
+        for chunk, embedding in chunks_with_embeddings:
+            try:
+                points.append(
+                    PointStruct(
+                        id=point_id_for(workspace_id, chunk.chunk_id),
+                        vector=list(embedding),
+                        payload={
+                            "workspace_id": workspace_id,
+                            "uploaded_at": uploaded_at,
+                            "chunk_id": chunk.chunk_id,
+                            "doc_id": chunk.doc_id,
+                            "filename": chunk.filename,
+                            "page_number": chunk.page_number,
+                            "chunk_type": chunk.chunk_type.value,
+                            "content": chunk.content,
+                            "has_image": chunk.image_b64 is not None,
+                            "image_b64": chunk.image_b64 or None,
+                            "metadata": chunk.metadata,
+                        },
+                    )
+                )
+            except Exception as e:
+                logger.error(f"Failed to prepare chunk {getattr(chunk, 'chunk_id', 'unknown')}: {e}")
+
+        if not points:
+            logger.warning("No valid points were prepared for Qdrant.")
+            return 0
+
+        for i in range(0, len(points), 100):
+            self.client.upsert(collection_name=self.collection, points=points[i:i + 100], wait=True)
+        logger.success(f"Upserted {len(points)} chunks for workspace {workspace_id[:8]}")
+        return len(points)
+
+    def delete_document(self, doc_id: str, workspace_id: str) -> None:
+        """Delete one document, only from this workspace."""
+        if not self._ready():
+            return
+        self.client.delete(
+            collection_name=self.collection,
+            points_selector=FilterSelector(
+                filter=Filter(
+                    must=[FieldCondition(key="workspace_id", match=MatchValue(value=workspace_id))],
+                    should=self._doc_match(doc_id),
+                )
+            ),
+            wait=True,
+        )
+        logger.success(f"Deleted document {doc_id[:12]} from workspace {workspace_id[:8]}")
+
+    def delete_workspace(self, workspace_id: str) -> None:
+        """Delete every document in one workspace."""
+        if not self._ready():
+            return
+        self.client.delete(
+            collection_name=self.collection,
+            points_selector=FilterSelector(
+                filter=Filter(must=[FieldCondition(key="workspace_id", match=MatchValue(value=workspace_id))])
+            ),
+            wait=True,
+        )
+        logger.success(f"Cleared workspace {workspace_id[:8]}")
+
+    def delete_expired(self, now: float | None = None) -> int:
+        """Remove chunks older than the TTL, plus legacy chunks stored before workspaces existed."""
+        if not self._ready():
+            return 0
+        expired = Filter(
+            should=[
+                FieldCondition(key="uploaded_at", range=Range(lt=self._cutoff(now))),
+                IsEmptyCondition(is_empty=PayloadField(key="workspace_id")),
+                IsEmptyCondition(is_empty=PayloadField(key="uploaded_at")),
+            ]
+        )
+        try:
+            n = self.client.count(collection_name=self.collection, count_filter=expired, exact=True).count
+            if n:
+                self.client.delete(
+                    collection_name=self.collection,
+                    points_selector=FilterSelector(filter=expired),
+                    wait=True,
+                )
+                logger.info(f"Deleted {n} expired chunks")
+            return n
+        except Exception as e:
+            logger.error(f"Expired-chunk cleanup failed: {e}")
+            return 0
+
+    def delete_all(self) -> None:
+        """Admin only: wipe the entire collection (every workspace)."""
+        self.create_collection(recreate=True)
+
+    # ── Reads (always scoped to a workspace) ─────────────────────────────
+
+    def search(
+        self,
+        query_embedding: list,
+        workspace_id: str,
+        top_k: int = None,
+        filter_doc_id: str = None,
+        filter_chunk_type: str = None,
+    ) -> list:
+        """Cosine-similarity search over one workspace's live chunks."""
+        if not query_embedding or not self._ready():
+            return []
+        extra = []
+        if filter_doc_id:
+            extra.append(FieldCondition(key="doc_id", match=MatchValue(value=filter_doc_id)))
+        if filter_chunk_type:
+            extra.append(FieldCondition(key="chunk_type", match=MatchValue(value=filter_chunk_type)))
+        try:
+            response = self.client.query_points(
+                collection_name=self.collection,
+                query=list(query_embedding),
+                limit=top_k or settings.top_k_retrieval,
+                query_filter=self._workspace_filter(workspace_id, extra),
+                with_payload=True,
+            )
+            results = [{**(p.payload or {}), "score": p.score} for p in response.points]
+            logger.info(f"Qdrant search returned {len(results)} results")
+            return results
+        except Exception as e:
+            logger.error(f"Qdrant query failed: {e}")
+            return []
+
+    def count(self, workspace_id: str | None = None) -> int:
+        """Total chunks stored, or one workspace's live chunks."""
+        if not self._ready():
+            return 0
+        try:
+            if workspace_id:
+                return self.client.count(
+                    collection_name=self.collection,
+                    count_filter=self._workspace_filter(workspace_id),
+                    exact=True,
+                ).count
+            return self.client.count(collection_name=self.collection).count
+        except Exception as e:
+            logger.error(f"Failed to count Qdrant points: {e}")
+            return 0
+
+    def list_documents(self, workspace_id: str) -> list:
+        """This workspace's documents, with when each one expires."""
+        if not self._ready():
             return []
         try:
-            results, _ = self.client.scroll(
-                collection_name=self.collection,
-                scroll_filter=Filter(
-                    must=[
-                        FieldCondition(key="page_number", match=MatchValue(value=int(page_number))),
-                    ],
-                    should=[
-                        FieldCondition(key="doc_id", match=MatchValue(value=doc_id_or_filename)),
-                        FieldCondition(key="filename", match=MatchValue(value=doc_id_or_filename)),
-                    ]
+            chunks = self._scroll(
+                self._workspace_filter(workspace_id),
+                limit=10_000,
+                with_payload=["doc_id", "filename", "uploaded_at"],
+            )
+        except Exception as e:
+            logger.error(f"Failed to list Qdrant documents: {e}")
+            return []
+        docs: dict[str, dict] = {}
+        for c in chunks:
+            doc_id = c.get("doc_id")
+            if not doc_id:
+                continue
+            uploaded_at = int(c.get("uploaded_at") or 0)
+            d = docs.setdefault(doc_id, {"doc_id": doc_id, "filename": c.get("filename"), "uploaded_at": uploaded_at})
+            d["uploaded_at"] = max(d["uploaded_at"], uploaded_at)
+        for d in docs.values():
+            d["expires_at"] = d["uploaded_at"] + self.ttl_seconds
+        return sorted(docs.values(), key=lambda d: d["uploaded_at"])
+
+    def get_all_chunks(self, workspace_id: str, limit: int = 10000) -> list[dict]:
+        """This workspace's chunk payloads, for its BM25 keyword index."""
+        if not self._ready():
+            return []
+        try:
+            return self._scroll(self._workspace_filter(workspace_id), limit=limit)
+        except Exception as e:
+            logger.error(f"Failed to scroll workspace chunks: {e}")
+            return []
+
+    def get_document_chunks(self, doc_id_or_filename: str, workspace_id: str, limit: int = 30) -> list[dict]:
+        if not self._ready():
+            return []
+        try:
+            return self._scroll(
+                self._workspace_filter(workspace_id, should=self._doc_match(doc_id_or_filename)),
+                limit=limit,
+            )
+        except Exception as e:
+            logger.error(f"Failed to fetch chunks for {doc_id_or_filename}: {e}")
+            return []
+
+    def get_page_chunks(self, doc_id_or_filename: str, page_number: int, workspace_id: str) -> list[dict]:
+        if not self._ready():
+            return []
+        try:
+            return self._scroll(
+                self._workspace_filter(
+                    workspace_id,
+                    extra=[FieldCondition(key="page_number", match=MatchValue(value=int(page_number)))],
+                    should=self._doc_match(doc_id_or_filename),
                 ),
                 limit=50,
-                with_payload=True,
-                with_vectors=False,
             )
-            if results:
-                return [dict(point.payload or {}) for point in results]
-        except Exception as e:
-            logger.warning(f"Filter page scroll failed for {doc_id_or_filename} p.{page_number}: {e}")
-
-        # Fallback: Python matching
-        try:
-            matched = []
-            offset = None
-            while len(matched) < 50:
-                results, offset = self.client.scroll(
-                    collection_name=self.collection,
-                    limit=100,
-                    offset=offset,
-                    with_payload=True,
-                    with_vectors=False,
-                )
-                for point in results:
-                    p = dict(point.payload or {})
-                    p_doc = p.get("doc_id")
-                    p_fn = p.get("filename")
-                    p_num = p.get("page_number")
-                    if (p_doc == doc_id_or_filename or p_fn == doc_id_or_filename) and int(p_num or 0) == int(page_number):
-                        matched.append(p)
-                if offset is None or not results:
-                    break
-            return matched
         except Exception as e:
             logger.error(f"Failed to fetch page chunks for {doc_id_or_filename} p.{page_number}: {e}")
             return []
 
-    # ==============================================================
-    # HEALTH CHECK
-    # ==============================================================
-
     def health_check(self) -> bool:
-        """
-        Check whether Qdrant is reachable.
-        """
-
         try:
-
             self.client.get_collections()
-
-            logger.info(
-                "Qdrant health check: OK"
-            )
-
             return True
-
         except Exception as e:
-
-            logger.error(
-                f"Qdrant health check failed: {e}"
-            )
-
+            logger.error(f"Qdrant health check failed: {e}")
             return False

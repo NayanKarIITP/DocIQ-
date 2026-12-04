@@ -12,8 +12,10 @@ Features:
 import json
 import os
 from pathlib import Path
+import html
 import re
 import sys
+import time
 import uuid
 from typing import Optional
 
@@ -97,6 +99,24 @@ for key, default in [
     if key not in st.session_state:
         st.session_state[key] = default
 
+# Every API call carries this browser session's private workspace id, so each
+# visitor only sees and searches the documents they uploaded themselves.
+if "api" not in st.session_state:
+    st.session_state.api = requests.Session()
+    st.session_state.api.headers["X-Workspace-Id"] = st.session_state.session_id
+api = st.session_state.api
+
+
+def _format_time_left(expires_at) -> str:
+    try:
+        left = int(expires_at) - int(time.time())
+    except (TypeError, ValueError):
+        return ""
+    if left <= 60:
+        return "deleting now"
+    hours, minutes = divmod(left // 60, 60)
+    return f"deletes in {hours}h {minutes:02d}m" if hours else f"deletes in {minutes}m"
+
 
 # ── Sidebar ───────────────────────────────────────────────────────────────
 with st.sidebar:
@@ -106,6 +126,10 @@ with st.sidebar:
 
     # Upload Documents
     st.subheader("Upload Documents")
+    st.caption(
+        "🔒 Private to this browser tab: other visitors can't see your files. "
+        "Files are deleted automatically 2 hours after upload, and refreshing the page starts a new, empty session."
+    )
     uploaded_files = st.file_uploader(
         "PDF files", type=["pdf"],
         accept_multiple_files=True,
@@ -116,7 +140,7 @@ with st.sidebar:
             for f in uploaded_files:
                 with st.spinner(f"Indexing {f.name} in batches..."):
                     try:
-                        resp = requests.post(
+                        resp = api.post(
                             f"{API_URL}/ingest",
                             files={"file": (f.name, f.getvalue(), "application/pdf")},
                             timeout=1200,
@@ -148,7 +172,7 @@ with st.sidebar:
     # ── Uploaded Documents List & Management ──────────────────────────────
     docs_list = []
     try:
-        doc_resp = requests.get(f"{API_URL}/documents", timeout=5)
+        doc_resp = api.get(f"{API_URL}/documents", timeout=5)
         if doc_resp.ok:
             docs_list = doc_resp.json().get("documents", [])
     except Exception:
@@ -160,11 +184,13 @@ with st.sidebar:
                 fname = d.get("filename", "Unknown")
                 doc_id = d.get("doc_id", "")
                 
-                # Document Title (full width)
+                # Document Title (full width) + time until automatic deletion
+                left_txt = _format_time_left(d.get("expires_at"))
                 st.markdown(
-                    f"<div style='font-size:13px; font-weight:600; color:#f1f5f9; margin-bottom:6px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;'>"
-                    f"📄 {fname}"
-                    f"</div>",
+                    f"<div style='font-size:13px; font-weight:600; color:#f1f5f9; margin-bottom:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;'>"
+                    f"📄 {html.escape(str(fname))}"
+                    f"</div>"
+                    + (f"<div style='font-size:11px; color:#94a3b8; margin-bottom:6px;'>⏳ {left_txt}</div>" if left_txt else ""),
                     unsafe_allow_html=True
                 )
 
@@ -180,7 +206,7 @@ with st.sidebar:
                     target = doc_id or fname
                     with st.spinner(f"✨ Analyzing {fname}..."):
                         try:
-                            resp = requests.get(f"{API_URL}/documents/{target}/insights", timeout=45)
+                            resp = api.get(f"{API_URL}/documents/{target}/insights", timeout=45)
                             if resp.ok:
                                 st.session_state.active_insights = resp.json()
                                 st.rerun()
@@ -191,7 +217,7 @@ with st.sidebar:
 
                 if clicked_del:
                     try:
-                        del_resp = requests.delete(f"{API_URL}/documents/{doc_id}", timeout=15)
+                        del_resp = api.delete(f"{API_URL}/documents/{doc_id}", timeout=15)
                         if del_resp.ok:
                             st.toast(f"Deleted {fname}")
                             if st.session_state.active_insights and st.session_state.active_insights.get("filename") == fname:
@@ -204,7 +230,7 @@ with st.sidebar:
 
                 st.markdown("<hr style='margin:8px 0 12px 0; border:none; border-top:1px solid rgba(255,255,255,0.08);'>", unsafe_allow_html=True)
         else:
-            st.caption("No documents indexed yet. Upload a PDF above.")
+            st.caption("No documents in this session yet. Upload a PDF above.")
 
     st.divider()
 
@@ -301,7 +327,7 @@ with st.sidebar:
     # System status
     st.subheader("System Health")
     try:
-        health = requests.get(f"{API_URL}/health", timeout=3).json()
+        health = api.get(f"{API_URL}/health", timeout=3).json()
         st.markdown(
             get_health_pill_html(True, health.get("chunks_indexed", 0)),
             unsafe_allow_html=True,
@@ -652,7 +678,7 @@ def render_source_citations(sources: list[dict], key_prefix: str = "src"):
                     target_id = doc_id if doc_id else fname
                     with st.spinner(f"Loading Page {page} from {fname}..."):
                         try:
-                            resp = requests.get(f"{API_URL}/documents/{target_id}/page/{page}", timeout=15)
+                            resp = api.get(f"{API_URL}/documents/{target_id}/page/{page}", timeout=15)
                             if resp.ok:
                                 st.session_state.active_page_view = resp.json()
                                 st.rerun()
@@ -692,7 +718,7 @@ for idx, msg in enumerate(st.session_state.messages):
 # ── SSE Stream Generator Helper ───────────────────────────────────────────
 def stream_sse_query(payload: dict, ctx: dict):
     """Generator that yields streaming text tokens from the SSE endpoint with full newline preservation."""
-    resp = requests.post(
+    resp = api.post(
         f"{API_URL}/query",
         json=payload,
         stream=True,
@@ -803,7 +829,7 @@ if input_prompt:
 
             try:
                 with st.spinner(mode_spinner):
-                    resp = requests.post(
+                    resp = api.post(
                         f"{API_URL}{endpoint}",
                         json={
                             "question":   input_prompt,
@@ -898,7 +924,7 @@ if st.session_state.last_answer:
     with col_thumb_up:
         if st.button("👍 Yes", use_container_width=True):
             try:
-                requests.post(f"{API_URL}/feedback", json={
+                api.post(f"{API_URL}/feedback", json={
                     "question":  st.session_state.last_question,
                     "answer":    st.session_state.last_answer,
                     "rating":    1,
@@ -921,7 +947,7 @@ if st.session_state.last_answer:
             )
             if st.form_submit_button("Submit Correction"):
                 try:
-                    requests.post(f"{API_URL}/feedback", json={
+                    api.post(f"{API_URL}/feedback", json={
                         "question":   st.session_state.last_question,
                         "answer":     st.session_state.last_answer,
                         "rating":     -1,
