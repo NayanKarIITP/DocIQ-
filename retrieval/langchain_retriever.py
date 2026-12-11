@@ -19,7 +19,7 @@ Usage:
 """
 
 from __future__ import annotations
-from typing import Any, Optional
+from typing import Any
 from loguru import logger
 
 from config import settings
@@ -85,6 +85,8 @@ def build_langchain_rag(
         model=settings.gemini_model,
         google_api_key=settings.gemini_api_key,
         temperature=0.1,
+        max_retries=1,   # fail fast on quota errors instead of retrying for ~35 s
+        timeout=60,
     )
 
     prompt = PromptTemplate.from_template(

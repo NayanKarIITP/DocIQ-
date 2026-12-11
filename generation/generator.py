@@ -3,6 +3,7 @@ from typing import Generator
 import google.generativeai as genai
 from loguru import logger
 from config import settings
+from generation.errors import LLMError, is_transient, to_llm_error
 
 SYSTEM_PROMPT = """You are DocIQ, an elite multimodal AI assistant. Answer thoroughly and accurately using ONLY the provided context chunks.
 
@@ -43,19 +44,20 @@ class RAGGenerator:
         logger.info(f"Generator ready — model: {settings.gemini_model}")
 
     def generate(self, question: str, chunks: list[dict]) -> str:
+        """Return the answer text. Raises LLMError (user-safe message) if Gemini fails."""
         prompt = self._build_prompt(question, chunks)
         for attempt in range(2):
             try:
                 response = self.model.generate_content(prompt, request_options={"timeout": 60})
                 return response.text
             except Exception as e:
-                err_str = str(e).lower()
-                if attempt == 0 and ("503" in err_str or "504" in err_str or "overloaded" in err_str or "high demand" in err_str):
-                    logger.warning(f"Transient Gemini overload ({e}), retrying generate in 1.5s...")
+                if attempt == 0 and is_transient(e):
+                    logger.warning(f"Transient Gemini error ({e}), retrying generate in 1.5s...")
                     import time; time.sleep(1.5)
                     continue
                 logger.error(f"Generation failed: {e}")
-                return f"Error: {e}"
+                raise to_llm_error(e) from e
+        raise LLMError("The AI service could not answer just now. Please try again.")
 
     def generate_stream(self, question: str, chunks: list[dict]) -> Generator[str, None, None]:
         prompt = self._build_prompt(question, chunks)
@@ -69,17 +71,16 @@ class RAGGenerator:
                         yield token
                 return
             except Exception as e:
-                err_str = str(e).lower()
-                if attempt == 0 and ("503" in err_str or "504" in err_str or "overloaded" in err_str or "high demand" in err_str):
-                    logger.warning(f"Transient Gemini overload ({e}), retrying stream in 1.5s...")
+                if attempt == 0 and not full_answer and is_transient(e):
+                    logger.warning(f"Transient Gemini error ({e}), retrying stream in 1.5s...")
                     import time; time.sleep(1.5)
-                    full_answer = []
                     continue
                 logger.error(f"Streaming failed: {e}")
+                message = str(to_llm_error(e))
                 if not full_answer:
-                    yield f"Error: {e}"
+                    yield message
                 else:
-                    yield f"\n\n*(Generation interrupted: {e}. Please retry the query.)*"
+                    yield f"\n\n*(Answer interrupted. {message})*"
                 return
 
     def _build_prompt(self, question: str, chunks: list[dict]) -> str:

@@ -77,11 +77,6 @@ Reply with exactly one word: DECLINED or INVENTED."""
 RATE_LIMIT_WAITS = (15, 30, 45, 60, 90, 120)  # seconds; free-tier 429s are per-minute quotas
 
 
-def _is_rate_limited(text: str) -> bool:
-    t = text.lower()
-    return "429" in t or "quota" in t or "rate limit" in t or "resource_exhausted" in t
-
-
 def _judge(model, prompt: str, positive: str) -> bool:
     """LLM judge. Retries through rate limits; raises if the judge never answers,
     because a silent False would be recorded as a system failure."""
@@ -102,11 +97,15 @@ def _generate(generator, question: str, hits: list) -> tuple[str, float]:
     Returns (answer, seconds spent waiting) so waits can be excluded from latency."""
     if not hits:
         return "No relevant documents found.", 0.0
+    from generation.errors import LLMError
+
     waited = 0.0
     for wait in RATE_LIMIT_WAITS:
-        answer = generator.generate(question, hits)
-        if not (answer.startswith("Error:") and _is_rate_limited(answer)):
-            return answer, waited
+        try:
+            return generator.generate(question, hits), waited
+        except LLMError as e:
+            if not e.rate_limited:
+                return f"Error: {e}", waited  # scored as a wrong answer, like any failure
         logger.warning(f"generation rate-limited; waiting {wait}s")
         time.sleep(wait)
         waited += wait

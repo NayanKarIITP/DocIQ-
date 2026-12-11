@@ -24,14 +24,16 @@ from typing import Optional
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse
 from loguru import logger
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 
 from config import settings
 from feedback.collector import FeedbackCollector, init_db
+from generation.errors import LLMError, is_rate_limited, to_llm_error
 from generation.generator import RAGGenerator
+from generation.prompt_engineer import PromptEngineer
 from ingestion.chunker import TextChunker
 from ingestion.parser import DocumentParser
 from retrieval.embedder import GeminiEmbedder
@@ -82,6 +84,7 @@ async def lifespan(app: FastAPI):
     app.state.vector_store = VectorStore()
     app.state.retriever   = Retriever(app.state.embedder, app.state.vector_store)
     app.state.generator   = RAGGenerator()
+    app.state.prompt_engineer = PromptEngineer()
     app.state.feedback    = FeedbackCollector()
 
     # Init W&B tracker (gracefully disabled if no API key)
@@ -110,6 +113,12 @@ app = FastAPI(
     version="2.0.0",
     lifespan=lifespan,
 )
+
+
+@app.exception_handler(LLMError)
+async def llm_error_handler(request, exc: LLMError):
+    """Every query mode reports a failed Gemini call the same way: short message, 429 or 503."""
+    return JSONResponse(status_code=exc.status_code, content={"detail": str(exc)})
 
 app.add_middleware(
     CORSMiddleware,
@@ -229,9 +238,14 @@ async def ingest(file: UploadFile = File(...), ws: str = Depends(workspace_id)):
             "breakdown":      {"text": text_n, "image": image_n, "table": table_n},
             "expires_in_hours": settings.doc_ttl_hours,
         }
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Ingestion failed: {e}")
-        raise HTTPException(500, f"Ingestion failed: {e}")
+        if is_rate_limited(e):
+            raise LLMError("The AI service is at its usage limit, so the document could not be indexed. "
+                           "Please try again in a little while.", rate_limited=True) from e
+        raise HTTPException(500, "Could not index this PDF. Check that it is a valid, unencrypted PDF and try again.")
 
 
 def format_source_dict(c: dict) -> dict:
@@ -288,9 +302,8 @@ async def query_sync(request: QueryRequest, ws: str = Depends(workspace_id)):
 @app.post("/query/langchain")
 async def query_langchain(request: QueryRequest, ws: str = Depends(workspace_id)):
     """
-    LangChain LCEL pipeline over the same hybrid retriever (scoped to the workspace).
-    Uses the same Qdrant collection but goes through LangChain's
-    document loading and chain-of-thought summarization.
+    LangChain LCEL pipeline (retriever -> prompt -> Gemini -> parser) over the
+    same hybrid retriever, scoped to the workspace.
     """
     try:
         from retrieval.langchain_retriever import build_langchain_rag, run_langchain_query
@@ -305,11 +318,11 @@ async def query_langchain(request: QueryRequest, ws: str = Depends(workspace_id)
             top_k=request.top_k or settings.top_k_rerank,
         )
         result = await asyncio.to_thread(run_langchain_query, chain, request.question)
-        _track(app, request.question, [], start, result["answer"])
-        return result
     except Exception as e:
         logger.error(f"LangChain query failed: {e}")
-        raise HTTPException(500, f"LangChain query failed: {e}")
+        raise to_llm_error(e) from e
+    _track(app, request.question, [], start, result["answer"])
+    return result
 
 
 # ── NEW: LangGraph agent endpoint ─────────────────────────────────────────
@@ -327,20 +340,14 @@ async def query_agent(request: QueryRequest, ws: str = Depends(workspace_id)):
         raise HTTPException(501, f"LangGraph not installed: {e}")
 
     start = time.time()
-    try:
-        answer = await asyncio.to_thread(run_agent, request.question, ws)
-        if isinstance(answer, (list, dict)):
-            answer = json.dumps(answer) if isinstance(answer, dict) else "\n".join(str(x) for x in answer)
-        answer_str = str(answer)
-        _track(app, request.question, [], start, answer_str)
-        return {
-            "answer": answer_str,
-            "mode":   "agent",
-            "note":   "Agent autonomously chose which tools to use",
-        }
-    except Exception as e:
-        logger.error(f"Agent query failed: {e}")
-        raise HTTPException(500, f"Agent failed: {e}")
+    # run_agent raises LLMError (handled above) if Gemini fails.
+    answer = await asyncio.to_thread(run_agent, request.question, ws, app.state.retriever)
+    _track(app, request.question, [], start, answer)
+    return {
+        "answer": answer,
+        "mode":   "agent",
+        "note":   "Agent autonomously chose which tools to use",
+    }
 
 
 # ── NEW: Structured output endpoint ──────────────────────────────────────
@@ -355,8 +362,6 @@ async def query_structured(request: QueryRequest, ws: str = Depends(workspace_id
     - needs_more_context (bool)
     - reasoning (str)
     """
-    from generation.prompt_engineer import PromptEngineer
-
     start = time.time()
     chunks = await asyncio.to_thread(
         app.state.retriever.retrieve,
@@ -370,14 +375,13 @@ async def query_structured(request: QueryRequest, ws: str = Depends(workspace_id
     if not chunks:
         return {
             "answer": "No relevant documents found.",
-            "confidence": 0.0,
+            "confidence": None,
             "citations": [],
             "needs_more_context": True,
             "reasoning": "No chunks retrieved from vector store.",
         }
 
-    pe     = PromptEngineer()
-    result = pe.generate_structured(request.question, chunks)
+    result = await asyncio.to_thread(app.state.prompt_engineer.generate_structured, request.question, chunks)
     _track(app, request.question, chunks, start, result.answer)
 
     return result.model_dump()
@@ -392,8 +396,6 @@ async def query_cot(request: QueryRequest, ws: str = Depends(workspace_id)):
     Forces the model to reason step-by-step before answering.
     Better for complex multi-step questions.
     """
-    from generation.prompt_engineer import PromptEngineer
-
     start = time.time()
     chunks = await asyncio.to_thread(
         app.state.retriever.retrieve,
@@ -407,8 +409,7 @@ async def query_cot(request: QueryRequest, ws: str = Depends(workspace_id)):
     if not chunks:
         return {"answer": "No relevant documents found.", "mode": "cot"}
 
-    pe     = PromptEngineer()
-    answer = pe.generate_cot(request.question, chunks)
+    answer = await asyncio.to_thread(app.state.prompt_engineer.generate_cot, request.question, chunks)
     _track(app, request.question, chunks, start, answer)
 
     return {
@@ -453,7 +454,7 @@ async def query_stream(request: QueryRequest, ws: str = Depends(workspace_id)):
             _track(app, request.question, chunks, start, "".join(full_tokens))
         except Exception as e:
             logger.error(f"Streaming error: {e}")
-            yield json.dumps({"token": f"\n\nError: {e}"})
+            yield json.dumps({"token": "\n\n" + str(to_llm_error(e))})
             yield json.dumps({"done": True})
 
     return EventSourceResponse(token_stream())

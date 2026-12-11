@@ -1,26 +1,21 @@
 """
 generation/prompt_engineer.py
 ──────────────────────────────
-Advanced prompt engineering techniques for DocIQ.
+Alternative answer styles over the same retrieved chunks:
 
-Techniques implemented:
-  1. Chain-of-Thought (CoT)     — step-by-step reasoning before answering
-  2. Few-shot prompting          — example Q&A pairs before the real question
-  3. Self-consistency            — generate N answers, return the best one
-  4. Structured output (Pydantic)— typed JSON responses instead of free text
-  5. Hypothetical Document Embedding (HyDE) — already in retriever.py
+  1. Chain-of-thought  — the model writes its step-by-step reasoning, then the answer
+  2. Structured output — JSON validated into a Pydantic model (answer, citations,
+                         needs_more_context, self-reported confidence)
+  3. Few-shot          — example Q&A pairs before the real question (used as the
+                         structured-output fallback)
+
+These modes are not covered by evals/evaluate.py; only the default pipeline is.
 
 Usage:
     from generation.prompt_engineer import PromptEngineer
     pe = PromptEngineer()
-
-    # Chain-of-thought
     answer = pe.generate_cot(question, chunks)
-
-    # Structured output
     result = pe.generate_structured(question, chunks)
-    print(result.confidence)  # 0.87
-    print(result.citations)   # ["a3f2b1c4", "b7e9d2f1"]
 """
 
 from __future__ import annotations
@@ -30,9 +25,10 @@ from typing import Optional
 
 import google.generativeai as genai
 from loguru import logger
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from config import settings
+from generation.errors import LLMError, is_transient, to_llm_error
 
 
 # ── Pydantic schema for structured output ─────────────────────────────────
@@ -40,19 +36,16 @@ from config import settings
 class RAGAnswer(BaseModel):
     """Structured answer from the RAG system."""
     answer: str = Field(description="The complete answer to the question")
-    confidence: float = Field(
-        ge=0.0, le=1.0,
-        description="Confidence score 0-1 based on context quality"
+    confidence: Optional[float] = Field(
+        default=None, ge=0.0, le=1.0,
+        description="The model's own 0-1 estimate of how well the context answers the question. "
+                    "Self-reported, not calibrated. None when it could not be obtained.",
     )
-    citations: list[str] = Field(
-        description="List of chunk_ids cited in the answer"
-    )
+    citations: list[str] = Field(default_factory=list, description="chunk_ids cited in the answer")
     needs_more_context: bool = Field(
-        description="True if the documents don't fully answer the question"
+        default=False, description="True if the documents don't fully answer the question"
     )
-    reasoning: str = Field(
-        description="Brief explanation of how the answer was derived"
-    )
+    reasoning: str = Field(default="", description="Brief explanation of how the answer was derived")
 
 
 # ── Prompt templates ──────────────────────────────────────────────────────
@@ -135,188 +128,72 @@ Rules:
 # ── Prompt Engineer class ─────────────────────────────────────────────────
 
 class PromptEngineer:
-    """
-    Advanced prompt engineering for DocIQ.
-    Uses the same Gemini model as the main generator.
-    """
+    """Chain-of-thought, structured and few-shot prompting with the app's Gemini model.
+    Create once and reuse; every method is a blocking call (run it in a thread from async code)."""
 
     def __init__(self):
         genai.configure(api_key=settings.gemini_api_key)
-        self.model = genai.GenerativeModel(settings.gemini_model)
+        self.model = genai.GenerativeModel(f"models/{settings.gemini_model}")
         logger.info("PromptEngineer ready")
+
+    def _call(self, prompt: str, json_mode: bool = False) -> str:
+        """One Gemini call with a timeout and one retry on transient errors.
+        Raises LLMError (user-safe message) on failure."""
+        config = {"response_mime_type": "application/json"} if json_mode else None
+        for attempt in range(2):
+            try:
+                response = self.model.generate_content(
+                    prompt, generation_config=config, request_options={"timeout": 60}
+                )
+                return response.text
+            except Exception as e:
+                if attempt == 0 and is_transient(e):
+                    logger.warning(f"Transient Gemini error ({e}); retrying in 1.5s")
+                    time.sleep(1.5)
+                    continue
+                logger.error(f"Gemini call failed: {e}")
+                raise to_llm_error(e) from e
+        raise LLMError("The AI service could not answer just now. Please try again.")
 
     # ── 1. Chain-of-Thought ───────────────────────────────────────────────
 
     def generate_cot(self, question: str, chunks: list[dict]) -> str:
-        """
-        Chain-of-thought prompting.
-        Forces the model to reason through steps before answering.
-        Reduces hallucination by 20-30% on complex questions.
-        """
-        context = self._format_context(chunks)
-        prompt = COT_TEMPLATE.format(context=context, question=question)
-
-        try:
-            response = self.model.generate_content(prompt)
-            return response.text
-        except Exception as e:
-            logger.error(f"CoT generation failed: {e}")
-            return f"Error: {e}"
+        """Step-by-step reasoning followed by the answer, with [chunk_id] citations."""
+        return self._call(COT_TEMPLATE.format(context=self._format_context(chunks), question=question))
 
     # ── 2. Few-shot prompting ────────────────────────────────────────────
 
-    def generate_few_shot(
-        self,
-        question: str,
-        chunks: list[dict],
-        custom_examples: list[dict] | None = None,
-    ) -> str:
-        """
-        Few-shot prompting with example Q&A pairs.
-        Forces consistent citation format and answer style.
+    def generate_few_shot(self, question: str, chunks: list[dict]) -> str:
+        """Few-shot prompt with two worked examples (one answerable, one not)."""
+        return self._call(FEW_SHOT_TEMPLATE.format(context=self._format_context(chunks), question=question))
 
-        Args:
-            custom_examples: list of {"question": ..., "answer": ..., "context": ...}
-        """
-        context = self._format_context(chunks)
+    # ── 3. Structured output ─────────────────────────────────────────────
 
-        if custom_examples:
-            # Build custom few-shot header
-            examples = "\n\n".join(
-                f"Example {i+1}:\n"
-                f"Context: {ex.get('context', '')}\n"
-                f"Question: {ex['question']}\n"
-                f"Answer: {ex['answer']}"
-                for i, ex in enumerate(custom_examples)
-            )
-            prompt = (
-                f"Answer questions using ONLY the context. Cite as [chunk_id].\n\n"
-                f"--- EXAMPLES ---\n{examples}\n\n"
-                f"--- YOUR TURN ---\nContext:\n{context}\n\n"
-                f"Question: {question}\n\nAnswer:"
-            )
-        else:
-            prompt = FEW_SHOT_TEMPLATE.format(
-                context=context, question=question
-            )
+    def generate_structured(self, question: str, chunks: list[dict]) -> RAGAnswer:
+        """
+        Ask Gemini for JSON (response_mime_type=application/json) and validate it
+        into RAGAnswer. If the JSON is unusable, fall back to a plain few-shot
+        answer with confidence=None rather than inventing a number.
+        Raises LLMError if Gemini itself fails.
+        """
+        raw = self._call(
+            STRUCTURED_TEMPLATE.format(context=self._format_context(chunks), question=question),
+            json_mode=True,
+        ).strip()
+        if raw.startswith("```"):  # defensive: some models still fence JSON
+            raw = raw.strip("`")
+            raw = raw[4:] if raw.lower().startswith("json") else raw
 
         try:
-            response = self.model.generate_content(prompt)
-            return response.text
-        except Exception as e:
-            logger.error(f"Few-shot generation failed: {e}")
-            return f"Error: {e}"
-
-    # ── 3. Self-consistency ──────────────────────────────────────────────
-
-    def generate_self_consistent(
-        self,
-        question: str,
-        chunks: list[dict],
-        n_samples: int = 3,
-    ) -> str:
-        """
-        Self-consistency prompting — generate N answers, return the best.
-
-        How it works:
-          1. Generate n_samples answers independently
-          2. Pick the one that is most "average" in length
-             (simple proxy for consensus — production version
-              would use embedding similarity clustering)
-
-        Research: Wang et al. (2022) showed self-consistency reduces
-        reasoning errors by 17.9% on complex tasks.
-        """
-        answers = []
-        for i in range(n_samples):
-            try:
-                context = self._format_context(chunks)
-                prompt = FEW_SHOT_TEMPLATE.format(
-                    context=context, question=question
-                )
-                response = self.model.generate_content(prompt)
-                answers.append(response.text)
-                time.sleep(0.5)  # gentle rate limiting
-            except Exception as e:
-                logger.warning(f"Sample {i+1} failed: {e}")
-
-        if not answers:
-            return "Generation failed"
-
-        if len(answers) == 1:
-            return answers[0]
-
-        # Select the median-length answer as consensus proxy
-        answers.sort(key=len)
-        consensus = answers[len(answers) // 2]
-        logger.info(
-            f"Self-consistency: {len(answers)} samples, "
-            f"lengths: {[len(a) for a in answers]}"
-        )
-        return consensus
-
-    # ── 4. Structured output ─────────────────────────────────────────────
-
-    def generate_structured(
-        self,
-        question: str,
-        chunks: list[dict],
-    ) -> RAGAnswer:
-        """
-        Structured output — returns a typed Pydantic object instead of a string.
-
-        Use this when downstream code needs to:
-          - Display a confidence score in the UI
-          - Check if more context is needed
-          - Extract citations programmatically
-          - Route low-confidence answers for human review
-
-        Returns:
-            RAGAnswer(
-                answer="...",
-                confidence=0.8,
-                citations=["a3f2b1c4"],
-                needs_more_context=False,
-                reasoning="..."
-            )
-        """
-        context = self._format_context(chunks)
-        prompt = STRUCTURED_TEMPLATE.format(
-            context=context, question=question
-        )
-
-        try:
-            response = self.model.generate_content(prompt)
-            raw = response.text.strip()
-
-            # Strip markdown fences if present
-            if raw.startswith("```"):
-                raw = raw.split("```")[1]
-                if raw.startswith("json"):
-                    raw = raw[4:]
-            raw = raw.strip()
-
-            data = json.loads(raw)
-            return RAGAnswer(**data)
-
-        except json.JSONDecodeError as e:
-            logger.warning(f"Structured output JSON parse failed: {e}")
-            # Fallback: return a basic structured response
+            return RAGAnswer(**json.loads(raw))
+        except (json.JSONDecodeError, ValidationError, TypeError) as e:
+            logger.warning(f"Structured output unusable ({e}); falling back to a plain answer")
             return RAGAnswer(
                 answer=self.generate_few_shot(question, chunks),
-                confidence=0.5,
+                confidence=None,
                 citations=[],
-                needs_more_context=True,
-                reasoning="Structured output parsing failed — using fallback",
-            )
-        except Exception as e:
-            logger.error(f"Structured generation failed: {e}")
-            return RAGAnswer(
-                answer=f"Error: {e}",
-                confidence=0.0,
-                citations=[],
-                needs_more_context=True,
-                reasoning=str(e),
+                needs_more_context=False,
+                reasoning="Structured output could not be parsed, so this is a plain answer without a confidence score.",
             )
 
     # ── Utility ──────────────────────────────────────────────────────────
@@ -335,29 +212,3 @@ class PromptEngineer:
                 f"| score={score:.2f}\n{text}"
             )
         return "\n\n---\n\n".join(parts)
-
-    def compare_techniques(
-        self,
-        question: str,
-        chunks: list[dict],
-    ) -> dict:
-        """
-        Run all techniques on the same question and return results.
-        Useful for side-by-side comparison of the techniques on one question.
-        """
-        logger.info(f"Comparing prompt techniques on: {question[:60]}")
-        results = {}
-
-        for name, fn in [
-            ("few_shot",        lambda: self.generate_few_shot(question, chunks)),
-            ("chain_of_thought", lambda: self.generate_cot(question, chunks)),
-            ("structured",      lambda: self.generate_structured(question, chunks).answer),
-        ]:
-            try:
-                start = time.time()
-                results[name] = fn()
-                results[f"{name}_latency_ms"] = round((time.time()-start)*1000, 1)
-            except Exception as e:
-                results[name] = f"Error: {e}"
-
-        return results
