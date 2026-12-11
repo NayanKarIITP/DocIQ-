@@ -40,7 +40,6 @@ class RAGGenerator:
     def __init__(self):
         genai.configure(api_key=settings.gemini_api_key)
         self.model = genai.GenerativeModel(f"models/{settings.gemini_model}")
-        self.conversation_history = []
         logger.info(f"Generator ready — model: {settings.gemini_model}")
 
     def generate(self, question: str, chunks: list[dict]) -> str:
@@ -48,9 +47,7 @@ class RAGGenerator:
         for attempt in range(2):
             try:
                 response = self.model.generate_content(prompt, request_options={"timeout": 60})
-                answer = response.text
-                self._update_history(question, answer)
-                return answer
+                return response.text
             except Exception as e:
                 err_str = str(e).lower()
                 if attempt == 0 and ("503" in err_str or "504" in err_str or "overloaded" in err_str or "high demand" in err_str):
@@ -70,7 +67,6 @@ class RAGGenerator:
                     if token:
                         full_answer.append(token)
                         yield token
-                self._update_history(question, "".join(full_answer))
                 return
             except Exception as e:
                 err_str = str(e).lower()
@@ -85,9 +81,6 @@ class RAGGenerator:
                 else:
                     yield f"\n\n*(Generation interrupted: {e}. Please retry the query.)*"
                 return
-
-    def reset_history(self):
-        self.conversation_history = []
 
     def _build_prompt(self, question: str, chunks: list[dict]) -> str:
         return (f"{SYSTEM_PROMPT}\n\n"
@@ -105,9 +98,3 @@ class RAGGenerator:
             text  = c.get("content", "").strip()
             parts.append(f"[{cid}] {ctype.upper()} | {fname} p.{page} | score={score:.2f}\n{text}")
         return "\n\n---\n\n".join(parts)
-
-    def _update_history(self, question, answer):
-        self.conversation_history.append({"role": "user",  "parts": [question]})
-        self.conversation_history.append({"role": "model", "parts": [answer]})
-        if len(self.conversation_history) > 20:
-            self.conversation_history = self.conversation_history[-20:]

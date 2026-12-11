@@ -3,7 +3,6 @@
 Feedback Analysis — SQL queries on your real user feedback data.
 
 Run this after collecting 20+ feedback events to generate insights.
-Add the output charts to your README — shows SQL + data analysis skills.
 
 Usage:
     cd project_root
@@ -151,7 +150,7 @@ def run_analysis():
 
     conn.close()
     print("\n" + "=" * 55)
-    print("  Add these insights to your README for bonus impact!")
+    print("  Done.")
     print("=" * 55)
 
 

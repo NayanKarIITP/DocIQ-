@@ -3,10 +3,10 @@ retrieval/langchain_retriever.py
 ─────────────────────────────────
 LangChain-based RAG pipeline as an alternative to the custom pipeline.
 
-Why add this:
-  - LangChain appears in 90%+ of GenAI Engineer JDs
-  - Shows you know the industry-standard framework
-  - Recruiters recognize it instantly
+It exists so the same retriever can be driven from LangChain's LCEL
+runnables (useful when composing with other LangChain components);
+retrieval quality is identical to the custom pipeline because both
+share Retriever.retrieve().
 
 The API exposes both modes:
   POST /query/sync          → custom pipeline (HyDE + Qdrant)

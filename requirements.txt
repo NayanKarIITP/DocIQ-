@@ -1,63 +1,44 @@
-# Core LLM & Embeddings
-google-generativeai>=0.7.0
-google-cloud-aiplatform>=1.50.0
+# Runtime dependencies for the DocIQ API and Streamlit UI.
+# Training-only extras (DPO on Llama-3) live in requirements-train.txt.
 
-# Document Parsing
+# LLM + embeddings
+google-generativeai>=0.8.0
+
+# Document parsing
 pymupdf>=1.24.0
-unstructured[pdf,image]>=0.13.0
-camelot-py[cv]>=0.11.0
 pillow>=10.0.0
-pytesseract>=0.3.10
 
-# Vector Store
+# Vector store + keyword search
 qdrant-client>=1.9.0
 rank-bm25>=0.2.2
 
-# LangChain & LangGraph Stack
-langchain>=0.3.0
+# LangChain / LangGraph (LCEL pipeline + ReAct agent)
 langchain-core>=0.3.0
 langchain-google-genai>=2.0.0
-langchain-qdrant>=0.1.4
 langchain-community>=0.3.0
 langgraph>=0.2.28
+duckduckgo-search>=6.2.0
 
 # API
 fastapi>=0.111.0
 uvicorn[standard]>=0.30.0
 python-multipart>=0.0.9
 pydantic>=2.7.0
+pydantic-settings>=2.0.0
 sse-starlette>=2.1.0
+httpx>=0.27.0
 
 # UI
 streamlit>=1.35.0
-streamlit-chat>=0.1.1
+requests>=2.31.0
 
-# Database (feedback loop)
-asyncpg>=0.29.0
+# Feedback store (SQLite)
 sqlalchemy[asyncio]>=2.0.0
-alembic>=1.13.0
+aiosqlite>=0.20.0
 
-# Fine-tuning & Embeddings
-transformers>=4.41.0
-sentence-transformers>=3.0.0
-trl>=0.9.0
-datasets>=2.19.0
-peft>=0.11.0
-accelerate>=0.30.0
-
-# Evaluation
-ragas>=0.1.9
-pandas>=2.2.0
-numpy>=1.26.0
-
-# Experiment Tracking & Web Search
+# Optional experiment tracking (no-op unless WANDB_PROJECT is set)
 wandb>=0.18.0
-duckduckgo-search>=6.2.0
 
 # Utilities
 python-dotenv>=1.0.0
 loguru>=0.7.0
-tenacity>=8.3.0
-httpx>=0.27.0
-tqdm>=4.66.0
-aiosqlite>=0.20.0

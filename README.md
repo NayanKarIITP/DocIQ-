@@ -1,13 +1,13 @@
 # ◈ DocIQ — Production Multimodal Agentic RAG System
 
-> **Enterprise-grade document intelligence platform powered by Gemini, Qdrant Cloud, LangGraph, and DPO fine-tuning.**  
-> Fuses Dense Vector Search with BM25 Keyword Search via Reciprocal Rank Fusion (RRF), autonomous tool-calling agents, adaptive visual flowcharts, and human-in-the-loop alignment.
+> **Document question-answering over PDFs, built on Gemini, Qdrant Cloud and LangGraph.**  
+> Hybrid retrieval (dense vectors + BM25 fused with Reciprocal Rank Fusion), a tool-calling agent, adaptive flowcharts, private self-expiring workspaces, and an offline evaluation harness whose numbers are in this README.
 
 [![GitHub Repo](https://img.shields.io/badge/GitHub-DocIQ--Multimodal--RAG-181717?logo=github)](https://github.com/NayanKarIITP/DocIQ-)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Streamlit%20Cloud-FF4B4B?logo=streamlit)](https://dociq-multimodal-rag.streamlit.app)
 [![API Status](https://img.shields.io/badge/API-Render%20Cloud-46E3B7?logo=render)](https://dociq-api.onrender.com/health)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-3776AB?logo=python)](https://python.org)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: All rights reserved](https://img.shields.io/badge/License-All%20rights%20reserved-lightgrey.svg)](LICENSE)
 
 ---
 
@@ -28,7 +28,7 @@
 - **Adaptive Visual Explanations:** Automatically generates interactive Mermaid architecture and process flowcharts when conceptual or technical depth is required.
 - **Instant Document Intelligence:** One-click generation of 3-bullet Executive Summaries, Key Concepts Cheat Sheets, and Practice/Interview Quizzes with interactive answer reveals.
 - **Interactive Citation & Page Visualizer:** Inspect exact source citations with relevance scores, page context drawers, and excerpt deep-dives.
-- **Continuous Alignment (LoRA + DPO):** Captures user feedback (👍/👎 + corrections) into a preference dataset for Direct Preference Optimization (DPO) fine-tuning on Llama-3-8B.
+- **Feedback Capture:** Every answer has 👍/👎 and a correction box; ratings and corrections are stored in SQLite as (question, preferred answer, rejected answer) pairs. An offline DPO training script exists but has not been run on real data yet (see below).
 - **Private, Self-Cleaning Workspaces:** Each browser session gets its own random workspace ID. Every chunk is stored with that ID and its upload time, and every read (dense search, BM25, page view, insights, agent tool, LangChain) is filtered on both, so visitors never see each other's documents. Uploads disappear after 2 hours (`DOC_TTL_HOURS`) and a background job deletes them from Qdrant to keep storage bounded.
 - **Production-Ready Backend:** Built on asynchronous FastAPI with Server-Sent Events (SSE) token streaming, Docker containerization, and memory-safe operation under 512MB RAM constraints.
 
@@ -52,7 +52,7 @@
              ▼                                ▼                                ▼
   ┌──────────────────────┐        ┌──────────────────────┐        ┌─────────────────────────┐
   │   EMBEDDING LAYER    │        │     BM25 INDEX       │        │      VECTOR STORE       │
-  │ text-embedding-004   │        │ In-Memory Keyword    │        │ Qdrant Cloud (HNSW)     │
+  │ gemini-embedding-001 │        │ In-Memory Keyword    │        │ Qdrant Cloud (HNSW)     │
   │ 768-dim embeddings   │        │ Inverted Index       │        │ Cosine Metric Distance  │
   └──────────┬───────────┘        └──────────┬───────────┘        └────────────┬────────────┘
              │                               │                                 │
@@ -84,10 +84,10 @@
                     └────────────────┬──────────────────────────────────┘
                                      │
                     ┌────────────────▼──────────────────────────────────┐
-                    │              FEEDBACK & CONTINUOUS DPO            │
-                    │  • PostgreSQL / SQLite Preference Database        │
-                    │  • Direct Preference Optimization (DPO) Training  │
-                    │  • LoRA Adapter checkpoints for Llama-3-8B        │
+                    │              FEEDBACK & EVALUATION                │
+                    │  • SQLite preference pairs (👍/👎 + corrections)   │
+                    │  • Offline eval harness: evals/evaluate.py        │
+                    │  • Optional W&B logging of query/ingest metrics   │
                     └───────────────────────────────────────────────────┘
 ```
 
@@ -112,7 +112,7 @@ Benchmarked across 100 domain-specific technical evaluation questions using the 
 | Pipeline | How It Works | Ideal Use Case |
 | :--- | :--- | :--- |
 | **1. Custom RAG** *(Default)* | BM25 + Qdrant Dense RRF with real-time SSE token streaming and adaptive Mermaid flowcharts. | General Q&A, definitions, summaries, and code syntax directly from PDFs. |
-| **2. LangChain RAG** | Enterprise LCEL retrieval chain with conversational context buffer. | Benchmarking standard enterprise retrieval against custom hybrid search. |
+| **2. LangChain RAG** | The same hybrid retriever wrapped in an LCEL chain (prompt → Gemini → parser). | Composing DocIQ retrieval with other LangChain components. |
 | **3. Agent (LangGraph)** | Autonomous ReAct agent with 3 tools: `search_documents`, `web_search` (DuckDuckGo), and `calculate`. | Queries requiring outside web knowledge, current 2026 data, or math calculations. |
 | **4. Chain-of-Thought** | Forces step-by-step reasoning scratchpad before concluding. | Complex technical comparisons, system architecture trade-offs, and multi-step deduction. |
 | **5. Structured Output** | Pydantic typed schema with an explicit confidence score (0–100%) and context sufficiency check. | Audits, exams, and high-reliability verification tasks. |
@@ -138,19 +138,23 @@ multimodal-rag/
 │   ├── generator.py         # Gemini 3.5 generator, citation forcing, adaptive diagrams
 │   └── prompt_engineer.py   # Chain-of-thought and structured Pydantic schemas
 ├── feedback/
-│   ├── collector.py         # Preference database (PostgreSQL / SQLite)
-│   └── dpo_trainer.py       # LoRA + DPO alignment training loop for Llama-3-8B
-├── fine_tuning/
-│   ├── train_lora.py        # Parameter-Efficient Fine-Tuning (PEFT)
-│   └── train_dpo.py         # Direct Preference Optimization pipeline
+│   ├── collector.py         # SQLite preference pairs (👍/👎 + corrections)
+│   └── dpo_trainer.py       # Offline LoRA + DPO script (needs a GPU; not yet run on real data)
+├── tracking/
+│   └── wandb_tracker.py     # Optional Weights & Biases logging
 ├── ui/
 │   ├── app.py               # Streamlit application with modern dark UI
 │   └── templates.py         # SVG Mermaid containers, citation cards, glassmorphic CSS
 ├── evals/
-│   └── evaluate.py          # RAGAS evaluation harness & W&B experiment tracking
+│   ├── corpus.py            # Fixed 16-page test PDF + 40 questions with answer pages
+│   ├── evaluate.py          # Retrieval + answer evaluation (hit@k, MRR, judged correctness)
+│   └── results/latest.json  # Output of the last full run (quoted in this README)
+├── tests/                   # pytest: unit tests + workspace isolation against a real Qdrant
+├── .github/workflows/       # CI (lint, tests, Docker build) and keep-alive pings
 ├── config.py                # Pydantic Settings & environment variables
-├── Dockerfile               # Production multi-stage Docker container
-└── requirements.txt         # Pinned production dependencies
+├── infra/Dockerfile.api     # API container (Render builds from this)
+├── requirements.txt         # Runtime dependencies
+└── requirements-train.txt   # Extra packages for the offline DPO script only
 ```
 
 ---
@@ -172,7 +176,7 @@ All document and query endpoints require an `X-Workspace-Id` header (16–64 let
 | `GET` | `/documents/{doc_id}/page/{page}` | Retrieves all extracted multimodal blocks for a specific page. |
 | `DELETE` | `/documents/{doc_id}` | Removes one of the caller's documents and its embeddings. |
 | `DELETE` | `/documents/all/clear` | Removes all of the caller's documents. |
-| `POST` | `/feedback` | Logs user upvote/downvote and correction for continuous DPO training. |
+| `POST` | `/feedback` | Stores upvote/downvote and optional correction as a preference pair. |
 | `GET` | `/health` | Live system health, vector count, and active model telemetry. |
 
 ---
@@ -240,16 +244,16 @@ docker run -p 8000:8000 --env-file .env dociq-api
 
 ---
 
-## 🎯 Continuous Alignment: DPO Fine-Tuning
+## 🎯 Feedback Data and the DPO Script
 
-When users submit thumbs-down corrections through the interface, pairs are stored in the preference database. To fine-tune Llama-3-8B using Direct Preference Optimization:
+Thumbs up/down and corrections are stored in SQLite as (question, chosen answer, rejected answer) pairs by `feedback/collector.py`. `feedback/dpo_trainer.py` is an offline script that would fine-tune a LoRA adapter on Llama-3-8B with Direct Preference Optimization from those pairs.
+
+To be clear about its status: the script has **not** been run on real data. It needs a 16 GB+ GPU and a few hundred pairs, and the live deployment answers with Gemini, so a fine-tuned local model is not wired into the API. The pairs are collected today; the training step is future work.
 
 ```bash
-# Export collected preference pairs and train LoRA adapter
-python -m fine_tuning.train_dpo --dataset feedback/preferences.json --epochs 3
+pip install -r requirements-train.txt
+python -m feedback.dpo_trainer --min-pairs 200 --epochs 2
 ```
-
-Checkpoints are saved to `./checkpoints/dpo-llama3/` and tracked on Weights & Biases.
 
 ---
 

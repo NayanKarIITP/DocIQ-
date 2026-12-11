@@ -235,7 +235,7 @@ pre,.scroll{overflow-x:auto}.scroll a{flex:none}html{scroll-padding-top:20px}
    <p>Each answer has thumbs up, thumbs down and a correction box. Ratings and corrections are saved in SQLite as preference pairs (question, preferred answer, rejected answer).</p>
   </div>
   <div>
-   <p>An offline script, <code>feedback/dpo_trainer.py</code>, uses those pairs for Direct Preference Optimization: a LoRA adapter on Llama-3-8B, nudging answers toward what users preferred without training a separate reward model. Query and ingest metrics go to Weights &amp; Biases when an API key is set.</p>
+   <p>An offline script, <code>feedback/dpo_trainer.py</code>, is written to fine-tune a LoRA adapter on Llama-3-8B with Direct Preference Optimization from those pairs. It has not been run yet: it needs a GPU and more pairs than the demo has collected, and the live API answers with Gemini. Retrieval quality is measured instead by <code>evals/evaluate.py</code> on a fixed 40-question corpus; the numbers are in the README. Query and ingest metrics go to Weights &amp; Biases when an API key is set.</p>
   </div>
  </div>
 </section>

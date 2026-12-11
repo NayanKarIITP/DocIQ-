@@ -52,13 +52,12 @@ def create_sample_pdf() -> bytes:
             "Key findings:\n"
             "- RAG systems improve answer accuracy by grounding LLMs in retrieved context.\n"
             "- Multimodal parsing enables understanding of text, images, and tables.\n"
-            "- The HyDE technique improves retrieval recall by approximately 30 percent.\n"
-            "- Direct Preference Optimization (DPO) enables the model to learn from corrections.\n\n"
-            "The system was evaluated on 100 questions and achieved:\n"
-            "- Faithfulness score: 0.94\n"
-            "- Answer relevancy: 0.91\n"
-            "- Context precision: 0.88\n"
-            "- Context recall: 0.85\n",
+            "- HyDE rewrites a question into a hypothetical answer before embedding it.\n"
+            "- Hybrid search fuses dense vectors with BM25 keyword scores.\n\n"
+            "Sample facts for testing:\n"
+            "- The project codename is BLUE HERON.\n"
+            "- The release date is 14 March 2026.\n"
+            "- The support phone number is 555-0142.\n",
             fontsize=12,
         )
         return doc.tobytes()

@@ -1,0 +1,8 @@
+# Extras for feedback/dpo_trainer.py only (needs a 16 GB+ GPU). Not installed in the API image.
+-r requirements.txt
+torch>=2.2.0
+transformers>=4.41.0
+trl>=0.9.0
+datasets>=2.19.0
+peft>=0.11.0
+accelerate>=0.30.0

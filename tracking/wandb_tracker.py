@@ -6,13 +6,8 @@ Weights & Biases experiment tracking for DocIQ.
 What gets tracked:
   - Every query: latency, chunks retrieved, rerank scores
   - Every feedback: rating, question, answer quality
-  - RAGAS eval scores over time
+  - Offline eval scores (evals/evaluate.py) over time
   - Model configuration per run
-
-Why this matters:
-  W&B tracking appears in 68% of ML Engineer JDs.
-  A dashboard screenshot in your README signals production
-  ML thinking — not just "it works on my machine".
 
 Setup (one-time):
   1. pip install wandb
@@ -182,27 +177,19 @@ class WandBTracker:
         except Exception as e:
             logger.debug(f"W&B log_ingest failed: {e}")
 
-    def log_ragas(self, scores: dict):
+    def log_eval(self, scores: dict):
         """
-        Log RAGAS evaluation scores.
-        Call this after running evals/evaluate.py.
-
-        Args:
-            scores: {
-                "faithfulness": 0.94,
-                "answer_relevancy": 0.91,
-                "context_precision": 0.88,
-                "context_recall": 0.85,
-            }
+        Log offline evaluation scores (e.g. hit_at_k, mrr, answer_correct
+        from evals/evaluate.py) as eval/<metric>.
         """
         if not self._enabled:
             return
         try:
             import wandb
             wandb.log({f"eval/{k}": v for k, v in scores.items()})
-            logger.info(f"W&B: logged RAGAS scores: {scores}")
+            logger.info(f"W&B: logged eval scores: {scores}")
         except Exception as e:
-            logger.debug(f"W&B log_ragas failed: {e}")
+            logger.debug(f"W&B log_eval failed: {e}")
 
     def log_dpo_training(
         self,

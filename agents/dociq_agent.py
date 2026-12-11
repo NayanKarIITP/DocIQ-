@@ -8,13 +8,8 @@ Tools available:
   2. web_search        → DuckDuckGo search for recent info
   3. calculate         → safe arithmetic evaluation
 
-The agent decides on its own which tools to call and in what order.
-This is the ReAct (Reason + Act) pattern — the industry standard for
-agentic AI in 2026.
-
-Why this matters for your resume:
-  "Familiarity with agentic frameworks like LangGraph" appears in
-  61% of GenAI Engineer JDs in 2026.
+The agent decides which tools to call and in what order (ReAct pattern:
+reason, act, observe, repeat) and stops when it has enough to answer.
 
 Usage:
     from agents.dociq_agent import run_agent

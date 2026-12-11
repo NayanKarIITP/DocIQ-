@@ -10,11 +10,6 @@ Techniques implemented:
   4. Structured output (Pydantic)— typed JSON responses instead of free text
   5. Hypothetical Document Embedding (HyDE) — already in retriever.py
 
-Why this matters:
-  "Prompt engineering" appears in virtually every GenAI JD.
-  Having NAMED TECHNIQUES you can discuss shows depth — not just
-  "I tweaked the system prompt until it worked."
-
 Usage:
     from generation.prompt_engineer import PromptEngineer
     pe = PromptEngineer()
@@ -279,7 +274,7 @@ class PromptEngineer:
         Returns:
             RAGAnswer(
                 answer="...",
-                confidence=0.94,
+                confidence=0.8,
                 citations=["a3f2b1c4"],
                 needs_more_context=False,
                 reasoning="..."
@@ -348,7 +343,7 @@ class PromptEngineer:
     ) -> dict:
         """
         Run all techniques on the same question and return results.
-        Useful for README demo and interview demos.
+        Useful for side-by-side comparison of the techniques on one question.
         """
         logger.info(f"Comparing prompt techniques on: {question[:60]}")
         results = {}

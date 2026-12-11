@@ -14,3 +14,5 @@ start_qdrant.bat
 start_qdrant.ps1
 .qdrant-initialized
 .streamlit/secrets.toml
+evals/results/*
+!evals/results/latest.json
