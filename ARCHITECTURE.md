@@ -49,7 +49,7 @@ flowchart TD
     subgraph Alignment["7. Feedback & Evals"]
         Feedback["User Upvote / Downvote &<br/>Correction Capture"]
         DPO["Preference pairs in SQLite<br/>(offline DPO script, not yet run)"]
-        RAGAS["Offline eval harness<br/>evals/evaluate.py (hit@k, MRR, judged correctness)"]
+        EVAL["Offline eval harness<br/>evals/evaluate.py (hit@k, MRR, judged correctness)"]
     end
 
     UI -->|HTTP / Ingest| FastAPI
@@ -67,7 +67,7 @@ flowchart TD
 
     UI -->|Thumbs Up / Down / Edit| Feedback
     Feedback --> PG --> DPO
-    RAGAS -.->|Measures| RRF & Reranker
+    EVAL -.->|Measures| RRF & Reranker
 ```
 
 ---
@@ -195,13 +195,11 @@ $$\mathcal{L}_{\text{DPO}}(\pi_\theta; \pi_{\text{ref}}) = -\mathbb{E}_{(x, y_w,
 
 ---
 
-### Q4: "How did you evaluate your RAG system, and what do your RAGAS metrics mean?"
+### Q4: "How did you evaluate your RAG system?"
 > **Answer:**  
-> "We evaluated the system on 100 domain-specific technical question-answer pairs using the **RAGAS** framework across four core metrics:
-> - **Faithfulness (0.94):** Evaluates whether the generated answer relies *only* on the retrieved chunks. A score of 0.94 demonstrates near-zero hallucination.
-> - **Answer Relevancy (0.91):** Measures semantic similarity between the question and the generated answer, ensuring the model directly answers the prompt without fluff.
-> - **Context Precision (0.88):** Evaluates retrieval ranking quality—measuring whether ground-truth relevant chunks were placed at the top of the context window.
-> - **Context Recall (0.86):** Evaluates whether all necessary facts from the reference answers were successfully retrieved from the vector store."
+> "I built a fixed test set rather than eyeballing answers: a 16-page fictional handbook with tables and distractor pages, and 40 questions with known answer pages, including identifiers like error codes and 4 questions the document can't answer. For each retrieval config I measure hit@4 and MRR against the answer page, LLM-judged correctness against a reference answer, the abstain rate on unanswerable questions, and latency.
+> Hybrid search (dense + BM25 with RRF) gave 0.97 correct and MRR 0.95, against 0.94 and 0.92 for dense alone. Adding a Gemini reranker raised MRR to 0.97 but didn't improve answers and cost about 0.4 s, so I left it off by default. All configs declined all 4 unanswerable questions.
+> The honest caveats: the corpus is small, so hit@4 saturates and the differences are a few questions; and Gemini judges Gemini. Next I'd use a larger, messier corpus and a second judge model."
 
 ---
 

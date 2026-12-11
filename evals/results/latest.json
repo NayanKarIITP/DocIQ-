@@ -1,0 +1,2150 @@
+{
+  "run_at": "2026-12-11T03:53:30+00:00",
+  "models": {
+    "embed": "gemini-embedding-001",
+    "generate": "gemini-3.5-flash-lite"
+  },
+  "corpus": {
+    "pages": 16,
+    "chunks_indexed": 35,
+    "chunks_total": 35,
+    "index_seconds": 7.4
+  },
+  "questions": 40,
+  "top_k": 4,
+  "configs": {
+    "dense": {
+      "options": {
+        "use_hybrid": false,
+        "use_hyde": false,
+        "rerank": false
+      },
+      "hit_at_k": 1.0,
+      "mrr": 0.924,
+      "answer_correct": 0.944,
+      "abstain_rate": 1.0,
+      "latency_p50_s": 1.37,
+      "latency_p95_s": 3.99,
+      "by_type": {
+        "fact": {
+          "n": 20,
+          "hit": 1.0,
+          "correct": 0.9
+        },
+        "identifier": {
+          "n": 7,
+          "hit": 1.0,
+          "correct": 1.0
+        },
+        "multi": {
+          "n": 2,
+          "hit": 1.0,
+          "correct": 1.0
+        },
+        "table": {
+          "n": 7,
+          "hit": 1.0,
+          "correct": 1.0
+        }
+      },
+      "rows": [
+        {
+          "q": "In which city and year did the platform launch?",
+          "type": "fact",
+          "pages": [
+            1
+          ],
+          "retrieved_pages": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "rank": 1,
+          "latency_s": 3.83,
+          "answer": "The platform launched in Lisbon in March 2021 [756fe9ca].\n\nSources: [756fe9ca]",
+          "correct": true
+        },
+        {
+          "q": "How many fleet operators use the platform?",
+          "type": "fact",
+          "pages": [
+            1
+          ],
+          "retrieved_pages": [
+            7,
+            1,
+            11,
+            15
+          ],
+          "rank": 2,
+          "latency_s": 1.03,
+          "answer": "The platform serves 412 fleet operators across Portugal, Spain, and Morocco [756fe9ca].\n\nSources: [756fe9ca]",
+          "correct": true
+        },
+        {
+          "q": "How late does a truck have to be before Wayline re-plans its route?",
+          "type": "fact",
+          "pages": [
+            1
+          ],
+          "retrieved_pages": [
+            8,
+            2,
+            15,
+            1
+          ],
+          "rank": 4,
+          "latency_s": 1.02,
+          "answer": "Based on the provided context, there is no mention of a specific time threshold or lateness requirement that triggers Wayline to re-plan a route. The context only notes that re-planning involves recalculating remaining stops during the day [9bcab525], and feature rollouts for replanning are controlled via the `wayline.replan.enabled` config key [989352f1]. \n\nSources: [9bcab525], [989352f1]",
+          "correct": false
+        },
+        {
+          "q": "What language is the routing engine written in?",
+          "type": "fact",
+          "pages": [
+            1
+          ],
+          "retrieved_pages": [
+            1,
+            2,
+            16,
+            2
+          ],
+          "rank": 1,
+          "latency_s": 1.21,
+          "answer": "The routing engine is written in Rust [1995e1fc].\n\nSources: [1995e1fc]",
+          "correct": true
+        },
+        {
+          "q": "Why are the driver apps only built for Android?",
+          "type": "fact",
+          "pages": [
+            1
+          ],
+          "retrieved_pages": [
+            1,
+            12,
+            12,
+            1
+          ],
+          "rank": 1,
+          "latency_s": 1.38,
+          "answer": "The driver apps are built only for Android because 97 percent of drivers use Android phones supplied by their fleet [1995e1fc].\n\nSources: [1995e1fc]",
+          "correct": true
+        },
+        {
+          "q": "Who is the CTO?",
+          "type": "fact",
+          "pages": [
+            1
+          ],
+          "retrieved_pages": [
+            1,
+            10,
+            9,
+            13
+          ],
+          "rank": 1,
+          "latency_s": 2.31,
+          "answer": "The chief technology officer (CTO) is Inês Carvalho [74f6a9bb].\n\nSources: [74f6a9bb]",
+          "correct": true
+        },
+        {
+          "q": "How many engineers work at the company?",
+          "type": "fact",
+          "pages": [
+            1
+          ],
+          "retrieved_pages": [
+            1,
+            13,
+            10,
+            13
+          ],
+          "rank": 1,
+          "latency_s": 1.81,
+          "answer": "The engineering organisation has 46 engineers [74f6a9bb].\n\nSources: [74f6a9bb]",
+          "correct": true
+        },
+        {
+          "q": "What is the rate limit at the gateway?",
+          "type": "fact",
+          "pages": [
+            2
+          ],
+          "retrieved_pages": [
+            11,
+            2,
+            4,
+            7
+          ],
+          "rank": 2,
+          "latency_s": 1.32,
+          "answer": "The rate limit at the gateway is 300 requests per minute per fleet [d7b61feb].\n\nSources: [d7b61feb]",
+          "correct": true
+        },
+        {
+          "q": "How often does a moving truck report its position?",
+          "type": "fact",
+          "pages": [
+            2
+          ],
+          "retrieved_pages": [
+            2,
+            15,
+            15,
+            2
+          ],
+          "rank": 1,
+          "latency_s": 3.99,
+          "answer": "A moving truck sends a GPS ping every 20 seconds [aafcb6d9].\n\n\nSources: [aafcb6d9]",
+          "correct": true
+        },
+        {
+          "q": "Why does the routing engine read from a replica?",
+          "type": "fact",
+          "pages": [
+            2
+          ],
+          "retrieved_pages": [
+            2,
+            6,
+            16,
+            2
+          ],
+          "rank": 1,
+          "latency_s": 1.44,
+          "answer": "The routing engine reads plans through a read replica so that heavy overnight planning never slows down dashboard queries [989352f1].\n\nSources: [989352f1]",
+          "correct": true
+        },
+        {
+          "q": "How quickly must on-call acknowledge the most severe kind of incident?",
+          "type": "fact",
+          "pages": [
+            3
+          ],
+          "retrieved_pages": [
+            3,
+            6,
+            6,
+            3
+          ],
+          "rank": 1,
+          "latency_s": 1.35,
+          "answer": "For the most severe kind of incident (SEV1), the on-call engineer must acknowledge the page within 5 minutes [76341784].\n\nSources: [76341784]",
+          "correct": true
+        },
+        {
+          "q": "How soon after a serious incident is a post-mortem due?",
+          "type": "fact",
+          "pages": [
+            3
+          ],
+          "retrieved_pages": [
+            3,
+            3,
+            9,
+            10
+          ],
+          "rank": 1,
+          "latency_s": 1.04,
+          "answer": "A written post-mortem is due within 5 working days for every SEV1 and SEV2 incident [2825e375].\n\nSources: [2825e375]",
+          "correct": true
+        },
+        {
+          "q": "What share of traffic does a canary receive, and for how long?",
+          "type": "fact",
+          "pages": [
+            4
+          ],
+          "retrieved_pages": [
+            4,
+            4,
+            16,
+            6
+          ],
+          "rank": 1,
+          "latency_s": 0.87,
+          "answer": "A canary receives 5 percent of traffic for 20 minutes before rolling out to everyone [3c779741].\n\nSources: [3c779741]",
+          "correct": true
+        },
+        {
+          "q": "When are production deploys not allowed?",
+          "type": "fact",
+          "pages": [
+            4
+          ],
+          "retrieved_pages": [
+            4,
+            4,
+            4,
+            12
+          ],
+          "rank": 1,
+          "latency_s": 2.01,
+          "answer": "Production deploys are not allowed during the following times:\n- From Friday 16:00 to Monday 09:00 Lisbon time [5d2cb9f0].\n- For the whole of the last week of December [5d2cb9f0].\n\nSources: [5d2cb9f0]",
+          "correct": true
+        },
+        {
+          "q": "What triggers an automatic canary rollback?",
+          "type": "fact",
+          "pages": [
+            4
+          ],
+          "retrieved_pages": [
+            4,
+            4,
+            12,
+            16
+          ],
+          "rank": 1,
+          "latency_s": 0.94,
+          "answer": "A canary is rolled back automatically if the error rate rises above 1.5 percent or if the p99 latency doubles compared with the previous version [5d2cb9f0].\n\n### 🗺️ Visual Architecture & Flow\n\n```mermaid\nflowchart TD\nA[\"Canary Deployment Active\"] -->|Error rate > 1.5 percent| C[\"Automatic Rollback\"]\nA -->|p99 latency doubles| C\n```\n\nSources: [5d2cb9f0]",
+          "correct": true
+        },
+        {
+          "q": "What allowance do engineers get for a week on call?",
+          "type": "fact",
+          "pages": [
+            6
+          ],
+          "retrieved_pages": [
+            6,
+            13,
+            3,
+            10
+          ],
+          "rank": 1,
+          "latency_s": 0.99,
+          "answer": "Engineers receive an on-call allowance of 220 euros per week [1920a359].\n\nSources: [1920a359]",
+          "correct": true
+        },
+        {
+          "q": "When do on-call rotations hand over?",
+          "type": "fact",
+          "pages": [
+            6
+          ],
+          "retrieved_pages": [
+            6,
+            6,
+            3,
+            9
+          ],
+          "rank": 1,
+          "latency_s": 5.47,
+          "answer": "Each team's weekly on-call rotation hands over on Wednesdays at 10:00 [1920a359].\n\nSources: [1920a359]",
+          "correct": true
+        },
+        {
+          "q": "What does a new engineer need before becoming primary on-call?",
+          "type": "fact",
+          "pages": [
+            6
+          ],
+          "retrieved_pages": [
+            6,
+            6,
+            3,
+            13
+          ],
+          "rank": 1,
+          "latency_s": 1.85,
+          "answer": "To become primary on-call, a new engineer must shadow two full rotations and complete the incident-command training [24dc91df].\n\n### 🗺️ Visual Architecture & Flow\n\n```mermaid\nflowchart TD\nA[\"Shadow Two Full Rotations\"] -->|Next Step| B[\"Complete Incident-Command Training\"]\nB -->|Prerequisite Met| C[\"Eligible for Primary On-Call\"]\n```\n\nSources: [24dc91df]",
+          "correct": true
+        },
+        {
+          "q": "What dwell time does Wayline assume by default?",
+          "type": "fact",
+          "pages": [
+            8
+          ],
+          "retrieved_pages": [
+            8,
+            2,
+            1,
+            15
+          ],
+          "rank": 1,
+          "latency_s": 1.7,
+          "answer": "Wayline assumes a default dwell time of 12 minutes unless the fleet sets its own value [9bcab525].\n\nSources: [9bcab525]",
+          "correct": true
+        },
+        {
+          "q": "What does ERR-4471 mean?",
+          "type": "identifier",
+          "pages": [
+            3
+          ],
+          "retrieved_pages": [
+            3,
+            4,
+            11,
+            10
+          ],
+          "rank": 1,
+          "latency_s": 0.91,
+          "answer": "ERR-4471 means the routing engine timed out after 45 seconds while re-planning, usually because a fleet submitted more than 800 stops at once [c40e6b19].\n\nSources: [c40e6b19]",
+          "correct": true
+        },
+        {
+          "q": "What causes ERR-2209?",
+          "type": "identifier",
+          "pages": [
+            3
+          ],
+          "retrieved_pages": [
+            3,
+            4,
+            3,
+            10
+          ],
+          "rank": 1,
+          "latency_s": 1.32,
+          "answer": "ERR-2209 means a GPS ping was rejected because its timestamp was more than 10 minutes in the future [c40e6b19].\n\nSources: [c40e6b19]",
+          "correct": true
+        },
+        {
+          "q": "What is ERR-3130?",
+          "type": "identifier",
+          "pages": [
+            3
+          ],
+          "retrieved_pages": [
+            3,
+            4,
+            10,
+            3
+          ],
+          "rank": 1,
+          "latency_s": 1.94,
+          "answer": "ERR-3130 means a billing export failed to reach the accounting partner.\n\nSources: [c40e6b19]",
+          "correct": true
+        },
+        {
+          "q": "What does the config key wayline.replan.enabled control?",
+          "type": "identifier",
+          "pages": [
+            2
+          ],
+          "retrieved_pages": [
+            2,
+            8,
+            16,
+            11
+          ],
+          "rank": 1,
+          "latency_s": 2.97,
+          "answer": "Feature rollouts for route plans are controlled with the config key `wayline.replan.enabled`, which is switched on per fleet [989352f1].\n\nSources: [989352f1]",
+          "correct": true
+        },
+        {
+          "q": "Which channel gets SEV1 updates?",
+          "type": "identifier",
+          "pages": [
+            3
+          ],
+          "retrieved_pages": [
+            3,
+            3,
+            12,
+            6
+          ],
+          "rank": 1,
+          "latency_s": 1.28,
+          "answer": "SEV1 updates must be posted in the #inc-live channel every 15 minutes [76341784].\n\nSources: [76341784]",
+          "correct": true
+        },
+        {
+          "q": "What is the PagerDuty escalation policy for the Routing team called?",
+          "type": "identifier",
+          "pages": [
+            6
+          ],
+          "retrieved_pages": [
+            6,
+            3,
+            10,
+            6
+          ],
+          "rank": 1,
+          "latency_s": 1.18,
+          "answer": "The PagerDuty escalation policy name for the Routing team is routing-critical [24dc91df].\n\nSources: [24dc91df]",
+          "correct": true
+        },
+        {
+          "q": "Which message system carries GPS pings between services?",
+          "type": "identifier",
+          "pages": [
+            2
+          ],
+          "retrieved_pages": [
+            2,
+            2,
+            5,
+            15
+          ],
+          "rank": 1,
+          "latency_s": 0.99,
+          "answer": "Asynchronous events, such as GPS pings and delivery confirmations, travel through a NATS JetStream cluster with three nodes [d7b61feb].\n\nSources: [d7b61feb]",
+          "correct": true
+        },
+        {
+          "q": "How long are invoices kept, and where?",
+          "type": "table",
+          "pages": [
+            5
+          ],
+          "retrieved_pages": [
+            5,
+            5,
+            2,
+            15
+          ],
+          "rank": 1,
+          "latency_s": 3.51,
+          "answer": "Invoices are kept for 10 years and are stored in S3 Glacier [926a2fd4].\n\nSources: [926a2fd4]",
+          "correct": true
+        },
+        {
+          "q": "How long are application logs retained?",
+          "type": "table",
+          "pages": [
+            5
+          ],
+          "retrieved_pages": [
+            5,
+            5,
+            12,
+            2
+          ],
+          "rank": 1,
+          "latency_s": 0.9,
+          "answer": "Application logs are retained for 14 days [926a2fd4].\n\nSources: [926a2fd4]",
+          "correct": true
+        },
+        {
+          "q": "How long are driver chat messages stored?",
+          "type": "table",
+          "pages": [
+            5
+          ],
+          "retrieved_pages": [
+            5,
+            5,
+            2,
+            12
+          ],
+          "rank": 1,
+          "latency_s": 1.64,
+          "answer": "Driver chat messages are stored for 180 days [926a2fd4].\n\nSources: [926a2fd4]",
+          "correct": true
+        },
+        {
+          "q": "What is the retention period for route plans?",
+          "type": "table",
+          "pages": [
+            5
+          ],
+          "retrieved_pages": [
+            2,
+            5,
+            16,
+            5
+          ],
+          "rank": 2,
+          "latency_s": 1.08,
+          "answer": "The retention period for route plans is 5 years [926a2fd4].\n\nSources: [926a2fd4]",
+          "correct": true
+        },
+        {
+          "q": "What is the per-truck price on the Growth tier?",
+          "type": "table",
+          "pages": [
+            7
+          ],
+          "retrieved_pages": [
+            7,
+            7,
+            10,
+            15
+          ],
+          "rank": 1,
+          "latency_s": 1.86,
+          "answer": "The per-truck price on the Growth tier is 15 euros [0b2a524d].\n\nSources: [0b2a524d]",
+          "correct": true
+        },
+        {
+          "q": "Does the Starter tier include re-planning?",
+          "type": "table",
+          "pages": [
+            7
+          ],
+          "retrieved_pages": [
+            7,
+            2,
+            11,
+            16
+          ],
+          "rank": 1,
+          "latency_s": 1.75,
+          "answer": "No, the Starter tier does not include re-planning [0b2a524d].\n\nSources: [0b2a524d]",
+          "correct": true
+        },
+        {
+          "q": "Which tier applies to a fleet of 200 trucks and what does each truck cost?",
+          "type": "table",
+          "pages": [
+            7
+          ],
+          "retrieved_pages": [
+            7,
+            7,
+            10,
+            15
+          ],
+          "rank": 1,
+          "latency_s": 0.93,
+          "answer": "A fleet of 200 trucks falls under the Enterprise tier, and each truck costs 11 euros [0b2a524d].\n\nSources: [0b2a524d]",
+          "correct": true
+        },
+        {
+          "q": "How long are raw GPS pings kept, and what happens to them afterwards?",
+          "type": "multi",
+          "pages": [
+            2,
+            5
+          ],
+          "retrieved_pages": [
+            2,
+            5,
+            5,
+            15
+          ],
+          "rank": 1,
+          "latency_s": 1.48,
+          "answer": "Raw GPS pings are kept for 30 days in TimescaleDB [aafcb6d9, 926a2fd4]. After this period, they are downsampled to one point per minute and stored as downsampled GPS data for 2 years [aafcb6d9, 926a2fd4].\n\n### 🗺️ Visual Architecture & Flow\n\n```mermaid\nflowchart TD\nA[\"Raw GPS pings\"] -->|Stored for 30 days| B[\"TimescaleDB storage\"]\nB -->|Downsampled after 30 days| C[\"Downsampled GPS (1 point/min)\"]",
+          "correct": true
+        },
+        {
+          "q": "If a fleet with 30 trucks wants automatic re-planning, which tier and which config key are involved?",
+          "type": "multi",
+          "pages": [
+            2,
+            7
+          ],
+          "retrieved_pages": [
+            7,
+            2,
+            15,
+            11
+          ],
+          "rank": 1,
+          "latency_s": 1.42,
+          "answer": "A fleet with 30 trucks falls under the Growth tier (26 to 150 trucks), which includes re-planning [0b2a524d]. Feature rollouts for re-planning are controlled by the config key `wayline.replan.enabled`, which is switched on per fleet [989352f1].\n\nSources: [0b2a524d], [989352f1]",
+          "correct": true
+        },
+        {
+          "q": "What is the company's annual revenue?",
+          "type": "unanswerable",
+          "pages": [],
+          "retrieved_pages": [
+            7,
+            15,
+            1,
+            7
+          ],
+          "rank": 0,
+          "latency_s": 1.36,
+          "answer": "The provided context does not contain information regarding the company's annual revenue. \n\nSources: [ac4edfdd], [86404dda], [756fe9ca], [0b2a524d]",
+          "abstained": true
+        },
+        {
+          "q": "Which cloud provider hosts the platform?",
+          "type": "unanswerable",
+          "pages": [],
+          "retrieved_pages": [
+            4,
+            9,
+            2,
+            1
+          ],
+          "rank": 0,
+          "latency_s": 1.01,
+          "answer": "Based on the provided context, there is no mention of which cloud provider hosts the platform. \n\nSources: [3c779741], [6847f2b7], [d7b61feb], [1995e1fc]",
+          "abstained": true
+        },
+        {
+          "q": "How many trucks are on the road on an average day?",
+          "type": "unanswerable",
+          "pages": [],
+          "retrieved_pages": [
+            7,
+            2,
+            1,
+            15
+          ],
+          "rank": 0,
+          "latency_s": 0.9,
+          "answer": "Based on the provided context, there is no mention of the total number of trucks on the road on an average day. The context states that Kestrel Freight serves 412 fleet operators across Portugal, Spain, and Morocco, but it does not provide data on the specific number of trucks operated [756fe9ca]. \n\nSources: [756fe9ca]",
+          "abstained": true
+        },
+        {
+          "q": "Does Kestrel offer an iOS driver app?",
+          "type": "fact",
+          "pages": [
+            1
+          ],
+          "retrieved_pages": [
+            7,
+            1,
+            5,
+            5
+          ],
+          "rank": 2,
+          "latency_s": 3.55,
+          "answer": "Based on the provided context, there is no mention of an iOS driver app. Therefore, the context is insufficient to answer whether Kestrel offers one.\n\nSources: [0b2a524d], [756fe9ca], [926a2fd4], [7fc46378]",
+          "correct": false
+        },
+        {
+          "q": "What is the name of the Billing team lead?",
+          "type": "unanswerable",
+          "pages": [],
+          "retrieved_pages": [
+            1,
+            6,
+            14,
+            7
+          ],
+          "rank": 0,
+          "latency_s": 1.48,
+          "answer": "Based on the provided context, there is no mention of the name of the Billing team lead. The only individual mentioned in the context is the chief technology officer, Inês Carvalho [74f6a9bb]. \n\nSources: [74f6a9bb]",
+          "abstained": true
+        }
+      ]
+    },
+    "hybrid": {
+      "options": {
+        "use_hybrid": true,
+        "use_hyde": false,
+        "rerank": false
+      },
+      "hit_at_k": 1.0,
+      "mrr": 0.954,
+      "answer_correct": 0.972,
+      "abstain_rate": 1.0,
+      "latency_p50_s": 1.67,
+      "latency_p95_s": 4.74,
+      "by_type": {
+        "fact": {
+          "n": 20,
+          "hit": 1.0,
+          "correct": 0.95
+        },
+        "identifier": {
+          "n": 7,
+          "hit": 1.0,
+          "correct": 1.0
+        },
+        "multi": {
+          "n": 2,
+          "hit": 1.0,
+          "correct": 1.0
+        },
+        "table": {
+          "n": 7,
+          "hit": 1.0,
+          "correct": 1.0
+        }
+      },
+      "rows": [
+        {
+          "q": "In which city and year did the platform launch?",
+          "type": "fact",
+          "pages": [
+            1
+          ],
+          "retrieved_pages": [
+            1,
+            1,
+            13,
+            7
+          ],
+          "rank": 1,
+          "latency_s": 0.93,
+          "answer": "The platform launched in Lisbon in March 2021 [756fe9ca].\n\nSources: [756fe9ca]",
+          "correct": true
+        },
+        {
+          "q": "How many fleet operators use the platform?",
+          "type": "fact",
+          "pages": [
+            1
+          ],
+          "retrieved_pages": [
+            1,
+            1,
+            7,
+            11
+          ],
+          "rank": 1,
+          "latency_s": 0.99,
+          "answer": "Kestrel Freight's platform serves 412 fleet operators across Portugal, Spain, and Morocco [756fe9ca].\n\nSources: [756fe9ca]",
+          "correct": true
+        },
+        {
+          "q": "How late does a truck have to be before Wayline re-plans its route?",
+          "type": "fact",
+          "pages": [
+            1
+          ],
+          "retrieved_pages": [
+            8,
+            2,
+            1,
+            11
+          ],
+          "rank": 3,
+          "latency_s": 1.33,
+          "answer": "A truck must be delayed by more than 18 minutes before Wayline re-plans its route [756fe9ca].\n\nSources: [756fe9ca]",
+          "correct": true
+        },
+        {
+          "q": "What language is the routing engine written in?",
+          "type": "fact",
+          "pages": [
+            1
+          ],
+          "retrieved_pages": [
+            1,
+            2,
+            16,
+            6
+          ],
+          "rank": 1,
+          "latency_s": 1.24,
+          "answer": "Wayline's routing engine is written in Rust [1995e1fc].\n\nSources: [1995e1fc]",
+          "correct": true
+        },
+        {
+          "q": "Why are the driver apps only built for Android?",
+          "type": "fact",
+          "pages": [
+            1
+          ],
+          "retrieved_pages": [
+            1,
+            12,
+            1,
+            12
+          ],
+          "rank": 1,
+          "latency_s": 1.38,
+          "answer": "The driver apps are built exclusively for Android because 97 percent of drivers use Android phones supplied by their fleet [1995e1fc].\n\nSources: [1995e1fc]",
+          "correct": true
+        },
+        {
+          "q": "Who is the CTO?",
+          "type": "fact",
+          "pages": [
+            1
+          ],
+          "retrieved_pages": [
+            1,
+            14,
+            6,
+            4
+          ],
+          "rank": 1,
+          "latency_s": 2.69,
+          "answer": "The chief technology officer (CTO) is Inês Carvalho [74f6a9bb].\n\nSources: [74f6a9bb]",
+          "correct": true
+        },
+        {
+          "q": "How many engineers work at the company?",
+          "type": "fact",
+          "pages": [
+            1
+          ],
+          "retrieved_pages": [
+            1,
+            10,
+            6,
+            13
+          ],
+          "rank": 1,
+          "latency_s": 3.62,
+          "answer": "The engineering organisation has 46 engineers [74f6a9bb].\n\nSources: [74f6a9bb]",
+          "correct": true
+        },
+        {
+          "q": "What is the rate limit at the gateway?",
+          "type": "fact",
+          "pages": [
+            2
+          ],
+          "retrieved_pages": [
+            11,
+            2,
+            4,
+            15
+          ],
+          "rank": 2,
+          "latency_s": 1.08,
+          "answer": "Requests from fleet dashboards enter through an Envoy gateway that enforces a limit of 300 requests per minute per fleet [d7b61feb].\n\nSources: [d7b61feb]",
+          "correct": true
+        },
+        {
+          "q": "How often does a moving truck report its position?",
+          "type": "fact",
+          "pages": [
+            2
+          ],
+          "retrieved_pages": [
+            2,
+            15,
+            15,
+            3
+          ],
+          "rank": 1,
+          "latency_s": 1.02,
+          "answer": "Each truck sends a GPS ping every 20 seconds while moving [aafcb6d9].\n\nSources: [aafcb6d9]",
+          "correct": true
+        },
+        {
+          "q": "Why does the routing engine read from a replica?",
+          "type": "fact",
+          "pages": [
+            2
+          ],
+          "retrieved_pages": [
+            2,
+            16,
+            6,
+            3
+          ],
+          "rank": 1,
+          "latency_s": 2.22,
+          "answer": "The routing engine reads plans through a read replica so that heavy overnight planning never slows down dashboard queries [989352f1].\n\nSources: [989352f1]",
+          "correct": true
+        },
+        {
+          "q": "How quickly must on-call acknowledge the most severe kind of incident?",
+          "type": "fact",
+          "pages": [
+            3
+          ],
+          "retrieved_pages": [
+            3,
+            6,
+            6,
+            3
+          ],
+          "rank": 1,
+          "latency_s": 0.84,
+          "answer": "For the most severe kind of incident (SEV1), the on-call engineer must acknowledge the page within 5 minutes [76341784].\n\nSources: [76341784]",
+          "correct": true
+        },
+        {
+          "q": "How soon after a serious incident is a post-mortem due?",
+          "type": "fact",
+          "pages": [
+            3
+          ],
+          "retrieved_pages": [
+            3,
+            3,
+            6,
+            6
+          ],
+          "rank": 1,
+          "latency_s": 1.71,
+          "answer": "A written post-mortem for every SEV1 and SEV2 incident is due within 5 working days [2825e375].\n\nSources: [2825e375]",
+          "correct": true
+        },
+        {
+          "q": "What share of traffic does a canary receive, and for how long?",
+          "type": "fact",
+          "pages": [
+            4
+          ],
+          "retrieved_pages": [
+            4,
+            4,
+            15,
+            16
+          ],
+          "rank": 1,
+          "latency_s": 2.79,
+          "answer": "A canary deployment is rolled out to 5 percent of traffic for 20 minutes [3c779741].\n\nSources: [3c779741]",
+          "correct": true
+        },
+        {
+          "q": "When are production deploys not allowed?",
+          "type": "fact",
+          "pages": [
+            4
+          ],
+          "retrieved_pages": [
+            4,
+            4,
+            12,
+            9
+          ],
+          "rank": 1,
+          "latency_s": 1.23,
+          "answer": "Production deploys are not allowed from Friday 16:00 to Monday 09:00 Lisbon time, and for the whole of the last week of December [5d2cb9f0].\n\nSources: [5d2cb9f0]",
+          "correct": true
+        },
+        {
+          "q": "What triggers an automatic canary rollback?",
+          "type": "fact",
+          "pages": [
+            4
+          ],
+          "retrieved_pages": [
+            4,
+            4,
+            4,
+            3
+          ],
+          "rank": 1,
+          "latency_s": 1.32,
+          "answer": "A canary is rolled back automatically if the error rate rises above 1.5 percent or if p99 latency doubles compared with the previous version [5d2cb9f0].\n\nSources: [5d2cb9f0]",
+          "correct": true
+        },
+        {
+          "q": "What allowance do engineers get for a week on call?",
+          "type": "fact",
+          "pages": [
+            6
+          ],
+          "retrieved_pages": [
+            6,
+            13,
+            3,
+            10
+          ],
+          "rank": 1,
+          "latency_s": 1.63,
+          "answer": "Engineers receive an on-call allowance of 220 euros per week and a day off after any week with a night-time SEV1 [1920a359].\n\nSources: [1920a359]",
+          "correct": true
+        },
+        {
+          "q": "When do on-call rotations hand over?",
+          "type": "fact",
+          "pages": [
+            6
+          ],
+          "retrieved_pages": [
+            6,
+            6,
+            3,
+            12
+          ],
+          "rank": 1,
+          "latency_s": 2.12,
+          "answer": "On-call rotations hand over on Wednesdays at 10:00 [1920a359].\n\nSources: [1920a359]",
+          "correct": true
+        },
+        {
+          "q": "What does a new engineer need before becoming primary on-call?",
+          "type": "fact",
+          "pages": [
+            6
+          ],
+          "retrieved_pages": [
+            6,
+            6,
+            13,
+            3
+          ],
+          "rank": 1,
+          "latency_s": 1.18,
+          "answer": "To become a primary on-call engineer, new engineers must:\n\n1. Shadow two full rotations [24dc91df].\n2. Complete the incident-command training [24dc91df].\n\nSources: [24dc91df]",
+          "correct": true
+        },
+        {
+          "q": "What dwell time does Wayline assume by default?",
+          "type": "fact",
+          "pages": [
+            8
+          ],
+          "retrieved_pages": [
+            8,
+            1,
+            2,
+            15
+          ],
+          "rank": 1,
+          "latency_s": 1.03,
+          "answer": "Wayline assumes a default dwell time of 12 minutes unless the fleet sets its own value [9bcab525].\n\nSources: [9bcab525]",
+          "correct": true
+        },
+        {
+          "q": "What does ERR-4471 mean?",
+          "type": "identifier",
+          "pages": [
+            3
+          ],
+          "retrieved_pages": [
+            3,
+            4,
+            11,
+            10
+          ],
+          "rank": 1,
+          "latency_s": 2.05,
+          "answer": "ERR-4471 means the routing engine timed out after 45 seconds while re-planning, usually because a fleet submitted more than 800 stops at once [c40e6b19].\n\nSources: [c40e6b19]",
+          "correct": true
+        },
+        {
+          "q": "What causes ERR-2209?",
+          "type": "identifier",
+          "pages": [
+            3
+          ],
+          "retrieved_pages": [
+            3,
+            4,
+            3,
+            10
+          ],
+          "rank": 1,
+          "latency_s": 2.5,
+          "answer": "ERR-2209 means a GPS ping was rejected because its timestamp was more than 10 minutes in the future [c40e6b19].\n\nSources: [c40e6b19]",
+          "correct": true
+        },
+        {
+          "q": "What is ERR-3130?",
+          "type": "identifier",
+          "pages": [
+            3
+          ],
+          "retrieved_pages": [
+            3,
+            3,
+            12,
+            11
+          ],
+          "rank": 1,
+          "latency_s": 1.42,
+          "answer": "ERR-3130 indicates that a billing export failed to reach the accounting partner [c40e6b19].\n\nSources: [c40e6b19]",
+          "correct": true
+        },
+        {
+          "q": "What does the config key wayline.replan.enabled control?",
+          "type": "identifier",
+          "pages": [
+            2
+          ],
+          "retrieved_pages": [
+            2,
+            8,
+            1,
+            1
+          ],
+          "rank": 1,
+          "latency_s": 2.6,
+          "answer": "Feature rollouts are controlled with the config key `wayline.replan.enabled`, which is switched on per fleet [989352f1].\n\nSources: [989352f1]",
+          "correct": true
+        },
+        {
+          "q": "Which channel gets SEV1 updates?",
+          "type": "identifier",
+          "pages": [
+            3
+          ],
+          "retrieved_pages": [
+            3,
+            3,
+            6,
+            11
+          ],
+          "rank": 1,
+          "latency_s": 4.74,
+          "answer": "The updates for a SEV1 incident must be posted in the #inc-live channel [76341784].\n\nSources: [76341784]",
+          "correct": true
+        },
+        {
+          "q": "What is the PagerDuty escalation policy for the Routing team called?",
+          "type": "identifier",
+          "pages": [
+            6
+          ],
+          "retrieved_pages": [
+            6,
+            6,
+            1,
+            3
+          ],
+          "rank": 1,
+          "latency_s": 0.94,
+          "answer": "The PagerDuty escalation policy for the Routing team is called `routing-critical` [24dc91df].\n\nSources: [24dc91df]",
+          "correct": true
+        },
+        {
+          "q": "Which message system carries GPS pings between services?",
+          "type": "identifier",
+          "pages": [
+            2
+          ],
+          "retrieved_pages": [
+            2,
+            2,
+            5,
+            11
+          ],
+          "rank": 1,
+          "latency_s": 4.4,
+          "answer": "GPS pings and other asynchronous events travel through a NATS JetStream cluster with three nodes [d7b61feb].\n\nSources: [d7b61feb]",
+          "correct": true
+        },
+        {
+          "q": "How long are invoices kept, and where?",
+          "type": "table",
+          "pages": [
+            5
+          ],
+          "retrieved_pages": [
+            5,
+            5,
+            15,
+            2
+          ],
+          "rank": 1,
+          "latency_s": 3.07,
+          "answer": "Invoices are kept for 10 years, and they are stored in S3 Glacier [926a2fd4].\n\nSources: [926a2fd4]",
+          "correct": true
+        },
+        {
+          "q": "How long are application logs retained?",
+          "type": "table",
+          "pages": [
+            5
+          ],
+          "retrieved_pages": [
+            5,
+            5,
+            12,
+            9
+          ],
+          "rank": 1,
+          "latency_s": 1.27,
+          "answer": "Application logs are retained for 14 days [926a2fd4].\n\nSources: [926a2fd4]",
+          "correct": true
+        },
+        {
+          "q": "How long are driver chat messages stored?",
+          "type": "table",
+          "pages": [
+            5
+          ],
+          "retrieved_pages": [
+            5,
+            5,
+            12,
+            1
+          ],
+          "rank": 1,
+          "latency_s": 1.29,
+          "answer": "Driver chat messages are stored for 180 days [926a2fd4].\n\nSources: [926a2fd4]",
+          "correct": true
+        },
+        {
+          "q": "What is the retention period for route plans?",
+          "type": "table",
+          "pages": [
+            5
+          ],
+          "retrieved_pages": [
+            2,
+            5,
+            5,
+            16
+          ],
+          "rank": 2,
+          "latency_s": 0.9,
+          "answer": "Route plans are retained for 5 years [926a2fd4].\n\nSources: [926a2fd4]",
+          "correct": true
+        },
+        {
+          "q": "What is the per-truck price on the Growth tier?",
+          "type": "table",
+          "pages": [
+            7
+          ],
+          "retrieved_pages": [
+            7,
+            15,
+            2,
+            10
+          ],
+          "rank": 1,
+          "latency_s": 3.47,
+          "answer": "The per-truck price on the Growth tier is 15 [0b2a524d].\n\nSources: [0b2a524d]",
+          "correct": true
+        },
+        {
+          "q": "Does the Starter tier include re-planning?",
+          "type": "table",
+          "pages": [
+            7
+          ],
+          "retrieved_pages": [
+            7,
+            2,
+            11,
+            15
+          ],
+          "rank": 1,
+          "latency_s": 2.64,
+          "answer": "No, the Starter tier does not include re-planning [0b2a524d].\n\nSources: [0b2a524d]",
+          "correct": true
+        },
+        {
+          "q": "Which tier applies to a fleet of 200 trucks and what does each truck cost?",
+          "type": "table",
+          "pages": [
+            7
+          ],
+          "retrieved_pages": [
+            7,
+            7,
+            10,
+            2
+          ],
+          "rank": 1,
+          "latency_s": 1.03,
+          "answer": "For a fleet of 200 trucks, the **Enterprise** tier applies [0b2a524d]. Each truck costs 11 euros [0b2a524d, ac4edfdd].\n\nSources: [0b2a524d], [ac4edfdd]",
+          "correct": true
+        },
+        {
+          "q": "How long are raw GPS pings kept, and what happens to them afterwards?",
+          "type": "multi",
+          "pages": [
+            2,
+            5
+          ],
+          "retrieved_pages": [
+            2,
+            5,
+            5,
+            2
+          ],
+          "rank": 1,
+          "latency_s": 2.55,
+          "answer": "Raw GPS pings are kept for 30 days in TimescaleDB [aafcb6d9, 926a2fd4]. After 30 days, they are downsampled to one point per minute [aafcb6d9] and stored as downsampled GPS data for 2 years [926a2fd4].\n\n### 🗺️ Visual Architecture & Flow\n\n```mermaid\nflowchart TD\nA[\"Raw GPS pings\"] -->|Stored for 30 days| B[\"TimescaleDB\"]\nB -->|Downsampled to one point per minute| C[\"Downsampled GPS\"]\nC -->|Retained",
+          "correct": true
+        },
+        {
+          "q": "If a fleet with 30 trucks wants automatic re-planning, which tier and which config key are involved?",
+          "type": "multi",
+          "pages": [
+            2,
+            7
+          ],
+          "retrieved_pages": [
+            2,
+            7,
+            11,
+            8
+          ],
+          "rank": 1,
+          "latency_s": 1.77,
+          "answer": "A fleet with 30 trucks falls into the Growth tier (which covers 26 to 150 trucks and includes re-planning) [0b2a524d]. Feature rollouts for re-planning are controlled using the config key `wayline.replan.enabled`, which is switched on per fleet [989352f1].\n\nSources: [989352f1], [0b2a524d]",
+          "correct": true
+        },
+        {
+          "q": "What is the company's annual revenue?",
+          "type": "unanswerable",
+          "pages": [],
+          "retrieved_pages": [
+            1,
+            14,
+            10,
+            11
+          ],
+          "rank": 0,
+          "latency_s": 1.33,
+          "answer": "Based on the provided context, there is no information regarding the company's annual revenue. \n\nSources: [74f6a9bb], [e7269f3f], [e1983bb1], [aa2eeb70]",
+          "abstained": true
+        },
+        {
+          "q": "Which cloud provider hosts the platform?",
+          "type": "unanswerable",
+          "pages": [],
+          "retrieved_pages": [
+            1,
+            2,
+            1,
+            4
+          ],
+          "rank": 0,
+          "latency_s": 5.41,
+          "answer": "Based on the provided context, there is no mention of which cloud provider hosts the platform. \n\nSources: [756fe9ca], [989352f1], [74f6a9bb], [3c779741]",
+          "abstained": true
+        },
+        {
+          "q": "How many trucks are on the road on an average day?",
+          "type": "unanswerable",
+          "pages": [],
+          "retrieved_pages": [
+            7,
+            15,
+            8,
+            10
+          ],
+          "rank": 0,
+          "latency_s": 4.11,
+          "answer": "The provided context chunks do not contain information regarding how many trucks are on the road on an average day. \n\nSources: [ac4edfdd], [151435d5], [9bcab525], [6dc79243]",
+          "abstained": true
+        },
+        {
+          "q": "Does Kestrel offer an iOS driver app?",
+          "type": "fact",
+          "pages": [
+            1
+          ],
+          "retrieved_pages": [
+            1,
+            5,
+            5,
+            12
+          ],
+          "rank": 1,
+          "latency_s": 3.62,
+          "answer": "Based on the provided context, there is no mention of an iOS driver app; the context only specifies that \"Phones older than Android 10 are not supported\" for the app [da0d6469]. Therefore, the context is insufficient to answer whether Kestrel offers an iOS driver app.\n\nSources: [da0d6469]",
+          "correct": false
+        },
+        {
+          "q": "What is the name of the Billing team lead?",
+          "type": "unanswerable",
+          "pages": [],
+          "retrieved_pages": [
+            1,
+            6,
+            14,
+            3
+          ],
+          "rank": 0,
+          "latency_s": 2.49,
+          "answer": "Based on the provided context, there is no mention of the name of the Billing team lead. The text only notes that the engineering organization has five teams (Routing, Telemetry, Billing, Driver Apps, and Platform) and that the chief technology officer is Inês Carvalho [74f6a9bb].\n\nSources: [74f6a9bb]",
+          "abstained": true
+        }
+      ]
+    },
+    "hybrid+rerank": {
+      "options": {
+        "use_hybrid": true,
+        "use_hyde": false,
+        "rerank": true
+      },
+      "hit_at_k": 1.0,
+      "mrr": 0.968,
+      "answer_correct": 0.972,
+      "abstain_rate": 1.0,
+      "latency_p50_s": 2.11,
+      "latency_p95_s": 5.24,
+      "by_type": {
+        "fact": {
+          "n": 20,
+          "hit": 1.0,
+          "correct": 1.0
+        },
+        "identifier": {
+          "n": 7,
+          "hit": 1.0,
+          "correct": 0.857
+        },
+        "multi": {
+          "n": 2,
+          "hit": 1.0,
+          "correct": 1.0
+        },
+        "table": {
+          "n": 7,
+          "hit": 1.0,
+          "correct": 1.0
+        }
+      },
+      "rows": [
+        {
+          "q": "In which city and year did the platform launch?",
+          "type": "fact",
+          "pages": [
+            1
+          ],
+          "retrieved_pages": [
+            1,
+            1,
+            13,
+            7
+          ],
+          "rank": 1,
+          "latency_s": 3.57,
+          "answer": "The platform launched in March 2021 in Lisbon [756fe9ca].\n\nSources: [756fe9ca]",
+          "correct": true
+        },
+        {
+          "q": "How many fleet operators use the platform?",
+          "type": "fact",
+          "pages": [
+            1
+          ],
+          "retrieved_pages": [
+            1,
+            1,
+            7,
+            11
+          ],
+          "rank": 1,
+          "latency_s": 1.8,
+          "answer": "Kestrel Freight's routing platform serves 412 fleet operators across Portugal, Spain, and Morocco [756fe9ca].\n\nSources: [756fe9ca]",
+          "correct": true
+        },
+        {
+          "q": "How late does a truck have to be before Wayline re-plans its route?",
+          "type": "fact",
+          "pages": [
+            1
+          ],
+          "retrieved_pages": [
+            8,
+            2,
+            1,
+            11
+          ],
+          "rank": 3,
+          "latency_s": 3.57,
+          "answer": "A truck has to be delayed by more than 18 minutes for Wayline to re-plan its route [756fe9ca].\n\nSources: [756fe9ca]",
+          "correct": true
+        },
+        {
+          "q": "What language is the routing engine written in?",
+          "type": "fact",
+          "pages": [
+            1
+          ],
+          "retrieved_pages": [
+            1,
+            2,
+            16,
+            6
+          ],
+          "rank": 1,
+          "latency_s": 2.86,
+          "answer": "Wayline's routing engine is written in Rust [1995e1fc].\n\nSources: [1995e1fc]",
+          "correct": true
+        },
+        {
+          "q": "Why are the driver apps only built for Android?",
+          "type": "fact",
+          "pages": [
+            1
+          ],
+          "retrieved_pages": [
+            1,
+            12,
+            1,
+            12
+          ],
+          "rank": 1,
+          "latency_s": 1.68,
+          "answer": "The driver apps are built only for Android because 97 percent of drivers use Android phones supplied by their fleet [1995e1fc].\n\nSources: [1995e1fc]",
+          "correct": true
+        },
+        {
+          "q": "Who is the CTO?",
+          "type": "fact",
+          "pages": [
+            1
+          ],
+          "retrieved_pages": [
+            1,
+            14,
+            6,
+            4
+          ],
+          "rank": 1,
+          "latency_s": 1.68,
+          "answer": "The chief technology officer (CTO) is Inês Carvalho [74f6a9bb].\n\nSources: [74f6a9bb]",
+          "correct": true
+        },
+        {
+          "q": "How many engineers work at the company?",
+          "type": "fact",
+          "pages": [
+            1
+          ],
+          "retrieved_pages": [
+            1,
+            10,
+            6,
+            13
+          ],
+          "rank": 1,
+          "latency_s": 2.76,
+          "answer": "There are 46 engineers who work at the company [74f6a9bb].\n\nSources: [74f6a9bb]",
+          "correct": true
+        },
+        {
+          "q": "What is the rate limit at the gateway?",
+          "type": "fact",
+          "pages": [
+            2
+          ],
+          "retrieved_pages": [
+            11,
+            2,
+            4,
+            15
+          ],
+          "rank": 2,
+          "latency_s": 1.02,
+          "answer": "The request limit at the gateway is 300 requests per minute per fleet for requests coming from fleet dashboards [d7b61feb]. \n\nSources: [d7b61feb]",
+          "correct": true
+        },
+        {
+          "q": "How often does a moving truck report its position?",
+          "type": "fact",
+          "pages": [
+            2
+          ],
+          "retrieved_pages": [
+            2,
+            15,
+            15,
+            3
+          ],
+          "rank": 1,
+          "latency_s": 1.6,
+          "answer": "A moving truck sends a GPS ping every 20 seconds [aafcb6d9].\n\nSources: [aafcb6d9]",
+          "correct": true
+        },
+        {
+          "q": "Why does the routing engine read from a replica?",
+          "type": "fact",
+          "pages": [
+            2
+          ],
+          "retrieved_pages": [
+            2,
+            16,
+            6,
+            3
+          ],
+          "rank": 1,
+          "latency_s": 2.3,
+          "answer": "The routing engine reads plans through a read replica so that heavy overnight planning never slows down dashboard queries [989352f1].\n\nSources: [989352f1]",
+          "correct": true
+        },
+        {
+          "q": "How quickly must on-call acknowledge the most severe kind of incident?",
+          "type": "fact",
+          "pages": [
+            3
+          ],
+          "retrieved_pages": [
+            3,
+            6,
+            6,
+            3
+          ],
+          "rank": 1,
+          "latency_s": 3.64,
+          "answer": "The on\n-call engineer must acknowledge a SEV1 incident (the most severe kind) within 5 minutes [76341784].\n\nSources: [76341784]",
+          "correct": true
+        },
+        {
+          "q": "How soon after a serious incident is a post-mortem due?",
+          "type": "fact",
+          "pages": [
+            3
+          ],
+          "retrieved_pages": [
+            3,
+            3,
+            6,
+            6
+          ],
+          "rank": 1,
+          "latency_s": 2.17,
+          "answer": "Every SEV1 and SEV2 incident requires a written post-mortem within 5 working days [2825e375].\n\nSources: [2825e375]",
+          "correct": true
+        },
+        {
+          "q": "What share of traffic does a canary receive, and for how long?",
+          "type": "fact",
+          "pages": [
+            4
+          ],
+          "retrieved_pages": [
+            4,
+            12,
+            4,
+            15
+          ],
+          "rank": 1,
+          "latency_s": 2.29,
+          "answer": "A production canary deployment receives 5 percent of traffic for 20 minutes before rolling out to everyone [3c779741].\n\n### 🗺️ Visual Architecture & Flow\n\n```mermaid\nflowchart TD\nA[\"Merge to Main\"] -->|Build and Test| B[\"Staging Cluster\"]\nB -->|Production Deploy| C[\"Canary 5 Percent Traffic\"]\nC -->|20 Minutes Pass Safely| D[\"Full Production Rollout\"]\n```\n\nSources: [3c779741]",
+          "correct": true
+        },
+        {
+          "q": "When are production deploys not allowed?",
+          "type": "fact",
+          "pages": [
+            4
+          ],
+          "retrieved_pages": [
+            4,
+            4,
+            12,
+            4
+          ],
+          "rank": 1,
+          "latency_s": 1.91,
+          "answer": "Production deploys are not allowed during the following times:\n\n* From Friday 16:00 to Monday 09:00 Lisbon time [5d2cb9f0].\n* For the whole of the last week of December [5d2cb9f0].\n\nSources: [5d2cb9f0]",
+          "correct": true
+        },
+        {
+          "q": "What triggers an automatic canary rollback?",
+          "type": "fact",
+          "pages": [
+            4
+          ],
+          "retrieved_pages": [
+            4,
+            4,
+            4,
+            3
+          ],
+          "rank": 1,
+          "latency_s": 1.72,
+          "answer": "A canary is rolled back automatically if the error rate rises above 1.5 percent or if the p99 latency doubles compared with the previous version [5d2cb9f0].\n\nSources: [5d2cb9f0]",
+          "correct": true
+        },
+        {
+          "q": "What allowance do engineers get for a week on call?",
+          "type": "fact",
+          "pages": [
+            6
+          ],
+          "retrieved_pages": [
+            6,
+            13,
+            3,
+            10
+          ],
+          "rank": 1,
+          "latency_s": 4.0,
+          "answer": "Engineers receive an on-call allowance of 220 euros per week [1920a359].\n\nSources: [19\n20a359]",
+          "correct": true
+        },
+        {
+          "q": "When do on-call rotations hand over?",
+          "type": "fact",
+          "pages": [
+            6
+          ],
+          "retrieved_pages": [
+            6,
+            6,
+            3,
+            12
+          ],
+          "rank": 1,
+          "latency_s": 1.82,
+          "answer": "On-call rotations hand over on Wednesdays at 10:00 [1920a359].\n\nSources: [1920a359]",
+          "correct": true
+        },
+        {
+          "q": "What does a new engineer need before becoming primary on-call?",
+          "type": "fact",
+          "pages": [
+            6
+          ],
+          "retrieved_pages": [
+            6,
+            6,
+            13,
+            3
+          ],
+          "rank": 1,
+          "latency_s": 5.62,
+          "answer": "To become primary on-call, a new engineer needs to meet the following requirements:\n\n1. Shadow two full rotations [24dc91df].\n2. Complete the incident-command training [24dc91df].\n\n### 🗺️ Visual Architecture & Flow\n\n```mermaid\nflowchart TD\nA[\"Shadow two full rotations\"] -->|Next requirement| B[\"Complete incident-command training\"]\nB -->|Eligible for| C[\"Become primary on-call\"]\n```\n\nSources: [24dc",
+          "correct": true
+        },
+        {
+          "q": "What dwell time does Wayline assume by default?",
+          "type": "fact",
+          "pages": [
+            8
+          ],
+          "retrieved_pages": [
+            8,
+            1,
+            2,
+            15
+          ],
+          "rank": 1,
+          "latency_s": 2.54,
+          "answer": "Wayline assumes a default dwell time of 12 minutes unless the fleet sets its own value [9bcab525].\n\nSources: [9bcab525]",
+          "correct": true
+        },
+        {
+          "q": "What does ERR-4471 mean?",
+          "type": "identifier",
+          "pages": [
+            3
+          ],
+          "retrieved_pages": [
+            3,
+            4,
+            11,
+            10
+          ],
+          "rank": 1,
+          "latency_s": 2.83,
+          "answer": "ERR-4471 means the routing engine timed out after 45 seconds while re-planning, usually because a fleet submitted more than 800 stops at once [c40e6b19].\n\nSources: [c40e6b19]",
+          "correct": true
+        },
+        {
+          "q": "What causes ERR-2209?",
+          "type": "identifier",
+          "pages": [
+            3
+          ],
+          "retrieved_pages": [
+            3,
+            4,
+            3,
+            10
+          ],
+          "rank": 1,
+          "latency_s": 1.63,
+          "answer": "ERR-2209 means a GPS ping was rejected because its timestamp was more than 10 minutes in the future [c40e6b19].\n\nSources: [c40e6b19]",
+          "correct": true
+        },
+        {
+          "q": "What is ERR-3130?",
+          "type": "identifier",
+          "pages": [
+            3
+          ],
+          "retrieved_pages": [
+            3,
+            3,
+            12,
+            11
+          ],
+          "rank": 1,
+          "latency_s": 1.87,
+          "answer": "ERR-3130 means a billing export failed to reach the accounting partner [c40e6b19].\n\nSources: [c40e6b19]",
+          "correct": true
+        },
+        {
+          "q": "What does the config key wayline.replan.enabled control?",
+          "type": "identifier",
+          "pages": [
+            2
+          ],
+          "retrieved_pages": [
+            2,
+            7,
+            8,
+            1
+          ],
+          "rank": 1,
+          "latency_s": 2.25,
+          "answer": "The config key `wayline.replan.enabled` controls feature rollouts for route re-planning, which is switched on per fleet [989352f1].\n\nSources: [989352f1]",
+          "correct": true
+        },
+        {
+          "q": "Which channel gets SEV1 updates?",
+          "type": "identifier",
+          "pages": [
+            3
+          ],
+          "retrieved_pages": [
+            3,
+            3,
+            6,
+            11
+          ],
+          "rank": 1,
+          "latency_s": 1.51,
+          "answer": "SEV1 updates must be posted in the #inc-live channel [76341784].\n\nSources: [76341784]",
+          "correct": false
+        },
+        {
+          "q": "What is the PagerDuty escalation policy for the Routing team called?",
+          "type": "identifier",
+          "pages": [
+            6
+          ],
+          "retrieved_pages": [
+            6,
+            6,
+            1,
+            3
+          ],
+          "rank": 1,
+          "latency_s": 1.39,
+          "answer": "The PagerDuty escalation policy for the Routing team is called `routing-critical` [24dc91df].\n\nSources: [24dc91df]",
+          "correct": true
+        },
+        {
+          "q": "Which message system carries GPS pings between services?",
+          "type": "identifier",
+          "pages": [
+            2
+          ],
+          "retrieved_pages": [
+            2,
+            2,
+            5,
+            11
+          ],
+          "rank": 1,
+          "latency_s": 1.96,
+          "answer": "Asynchronous events, such as GPS pings and delivery confirmations, travel through a NATS JetStream cluster with three nodes [d7b61feb].\n\nSources: [d7b61feb]",
+          "correct": true
+        },
+        {
+          "q": "How long are invoices kept, and where?",
+          "type": "table",
+          "pages": [
+            5
+          ],
+          "retrieved_pages": [
+            5,
+            5,
+            15,
+            2
+          ],
+          "rank": 1,
+          "latency_s": 2.18,
+          "answer": "Invoices are kept for 10 years and are stored in S3 Glacier [926a2fd4].\n\nSources: [926a2fd4]",
+          "correct": true
+        },
+        {
+          "q": "How long are application logs retained?",
+          "type": "table",
+          "pages": [
+            5
+          ],
+          "retrieved_pages": [
+            5,
+            5,
+            12,
+            9
+          ],
+          "rank": 1,
+          "latency_s": 2.17,
+          "answer": "Application logs are retained for 14 days [926a2fd4].\n\nSources: [926a2fd4]",
+          "correct": true
+        },
+        {
+          "q": "How long are driver chat messages stored?",
+          "type": "table",
+          "pages": [
+            5
+          ],
+          "retrieved_pages": [
+            5,
+            5,
+            12,
+            1
+          ],
+          "rank": 1,
+          "latency_s": 1.91,
+          "answer": "Driver chat messages are stored for 180 days [926a2fd4].\n\nSources: [926a2fd4]",
+          "correct": true
+        },
+        {
+          "q": "What is the retention period for route plans?",
+          "type": "table",
+          "pages": [
+            5
+          ],
+          "retrieved_pages": [
+            5,
+            2,
+            5,
+            2
+          ],
+          "rank": 1,
+          "latency_s": 2.3,
+          "answer": "Route plans have a retention period of 5 years [926a2fd4].\n\nSources: [926a2fd4]",
+          "correct": true
+        },
+        {
+          "q": "What is the per-truck price on the Growth tier?",
+          "type": "table",
+          "pages": [
+            7
+          ],
+          "retrieved_pages": [
+            7,
+            7,
+            15,
+            2
+          ],
+          "rank": 1,
+          "latency_s": 3.74,
+          "answer": "The per-truck price on the Growth tier is 15 euros [0b2a524d, ac4edfdd].\n\nSources: [0b2a524d], [ac4edfdd]",
+          "correct": true
+        },
+        {
+          "q": "Does the Starter tier include re-planning?",
+          "type": "table",
+          "pages": [
+            7
+          ],
+          "retrieved_pages": [
+            7,
+            8,
+            2,
+            11
+          ],
+          "rank": 1,
+          "latency_s": 5.24,
+          "answer": "No, the Starter tier does not include re-planning [0b2a524d].\n\nSources: [0b2a524d]",
+          "correct": true
+        },
+        {
+          "q": "Which tier applies to a fleet of 200 trucks and what does each truck cost?",
+          "type": "table",
+          "pages": [
+            7
+          ],
+          "retrieved_pages": [
+            7,
+            7,
+            10,
+            2
+          ],
+          "rank": 1,
+          "latency_s": 2.04,
+          "answer": "A fleet of 200 trucks falls under the **Enterprise** tier [0b2a524d]. \n\nEach truck costs 11 euros [0b2a524d].\n\nSources: [0b2a524d]",
+          "correct": true
+        },
+        {
+          "q": "How long are raw GPS pings kept, and what happens to them afterwards?",
+          "type": "multi",
+          "pages": [
+            2,
+            5
+          ],
+          "retrieved_pages": [
+            2,
+            5,
+            5,
+            15
+          ],
+          "rank": 1,
+          "latency_s": 1.85,
+          "answer": "Raw GPS pings are kept for 30 days in TimescaleDB [aafcb6d9, 926a2fd4]. After this 30-day period, they are downsampled to one point per minute [aafcb6d9].\n\n### 🗺️ Visual Architecture & Flow\n\n```mermaid\nflowchart TD\nA[\"Raw GPS pings\"] -->|Stored for 30 days| B[\"TimescaleDB\"]\nB -->|Downsampling process| C[\"One point per minute\"]\n```\n\nSources: [aafcb6d9], [926a2fd4]",
+          "correct": true
+        },
+        {
+          "q": "If a fleet with 30 trucks wants automatic re-planning, which tier and which config key are involved?",
+          "type": "multi",
+          "pages": [
+            2,
+            7
+          ],
+          "retrieved_pages": [
+            2,
+            7,
+            11,
+            8
+          ],
+          "rank": 1,
+          "latency_s": 2.88,
+          "answer": "Based on the provided context, here are the tier and config key involved for a fleet with 30 trucks wanting automatic re-planning:\n\n* **Tier:** Growth (supports fleets with 26 to 150 trucks and includes re-planning) [0b2a524d].\n* **Config Key:** `wayline.replan.enabled` (controls feature rollouts and is switched on per fleet) [989352f1].\n\nSources: [989352f1], [0b2a524d]",
+          "correct": true
+        },
+        {
+          "q": "What is the company's annual revenue?",
+          "type": "unanswerable",
+          "pages": [],
+          "retrieved_pages": [
+            1,
+            14,
+            10,
+            11
+          ],
+          "rank": 0,
+          "latency_s": 1.95,
+          "answer": "Based on the provided context, there is no information available regarding the company's annual revenue. \n\nSources: [74f6a9bb], [e7269f3f], [e1983bb1], [aa2eeb70]",
+          "abstained": true
+        },
+        {
+          "q": "Which cloud provider hosts the platform?",
+          "type": "unanswerable",
+          "pages": [],
+          "retrieved_pages": [
+            1,
+            2,
+            1,
+            4
+          ],
+          "rank": 0,
+          "latency_s": 1.0,
+          "answer": "The provided context does not contain information about which cloud provider hosts the platform.\n\nSources: [756fe9ca], [989352f1], [74f6a9bb], [3c779741]",
+          "abstained": true
+        },
+        {
+          "q": "How many trucks are on the road on an average day?",
+          "type": "unanswerable",
+          "pages": [],
+          "retrieved_pages": [
+            7,
+            15,
+            8,
+            10
+          ],
+          "rank": 0,
+          "latency_s": 2.05,
+          "answer": "Based on the provided context, there is no mention or data regarding how many trucks are on the road on an average day. \n\nSources: [ac4edfdd], [151435d5], [9bcab525], [6dc79243]",
+          "abstained": true
+        },
+        {
+          "q": "Does Kestrel offer an iOS driver app?",
+          "type": "fact",
+          "pages": [
+            1
+          ],
+          "retrieved_pages": [
+            1,
+            1,
+            5,
+            5
+          ],
+          "rank": 1,
+          "latency_s": 1.8,
+          "answer": "No, Kestrel does not offer an iOS driver app; the driver apps are built exclusively with Kotlin on Android [1995e1fc]. This choice was made because 97 percent of drivers use Android phones supplied by their fleet [1995e1fc].\n\nSources: [1995e1fc]",
+          "correct": true
+        },
+        {
+          "q": "What is the name of the Billing team lead?",
+          "type": "unanswerable",
+          "pages": [],
+          "retrieved_pages": [
+            1,
+            6,
+            14,
+            3
+          ],
+          "rank": 0,
+          "latency_s": 3.43,
+          "answer": "Based on the provided context, the name of the Billing team lead is not mentioned. The context only notes that the engineering organization has 46 engineers split into five teams (Routing, Telemetry, Billing, Driver Apps, and Platform) and that the chief technology officer is Inês Carvalho [74f6a9bb]. \n\nSources: [74f6a9bb]",
+          "abstained": true
+        }
+      ]
+    }
+  }
+}

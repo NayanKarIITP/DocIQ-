@@ -93,25 +93,41 @@
 
 ---
 
-## 📊 RAGAS Evaluation Benchmarks
+## 📊 Evaluation (measured, reproducible)
 
-Benchmarked across 100 domain-specific technical evaluation questions using the **RAGAS** framework:
+`evals/evaluate.py` builds a fixed 16-page test PDF (`evals/corpus.py`: a fictional company handbook with two ruled tables and eight distractor pages), indexes it into a throwaway Qdrant collection, and asks 40 questions with known answer pages: 20 facts, 7 exact identifiers (error codes, config keys), 7 table lookups, 2 multi-part, and 4 questions the document cannot answer.
 
-| Metric | DocIQ Score | Standard RAG Baseline | Description |
-| :--- | :---: | :---: | :--- |
-| **Faithfulness** | **0.94** | 0.76 | Measures whether the answer is strictly grounded in the context without hallucination. |
-| **Answer Relevancy** | **0.91** | 0.81 | Measures how directly and completely the answer addresses the user's prompt. |
-| **Context Precision** | **0.88** | 0.72 | Evaluates whether ground-truth relevant chunks are ranked at the top of retrieval. |
-| **Context Recall** | **0.86** | 0.70 | Measures the ratio of necessary reference information successfully retrieved. |
-| **P95 Latency** | **1.2s** | 2.8s | Median end-to-end time to first streamed token via SSE. |
+- **hit@4 / MRR:** is a chunk from the right page in the 4 chunks sent to the model, and how high is it ranked.
+- **Correct:** Gemini judges the answer against a reference answer (numbers, names and codes must match).
+- **Abstain:** on the 4 unanswerable questions, did it say so instead of inventing an answer.
+- **Latency:** retrieval + generation per question, excluding time spent waiting out free-tier rate limits.
+
+Run on 2026-12-11 with `gemini-embedding-001` and `gemini-3.5-flash-lite` ([evals/results/latest.json](evals/results/latest.json)):
+
+| Config | hit@4 | MRR | Correct (36) | Abstain (4) | p50 | p95 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Dense only | 1.00 | 0.92 | 0.94 | 1.00 | 1.4 s | 4.0 s |
+| **Hybrid (dense + BM25, RRF)** — default | 1.00 | 0.95 | **0.97** | 1.00 | 1.7 s | 4.7 s |
+| Hybrid + Gemini rerank | 1.00 | 0.97 | 0.97 | 1.00 | 2.1 s | 5.2 s |
+
+**What this shows.** Hybrid search ranks the right page higher than dense alone (MRR 0.92 → 0.95) and fixed a question where the answer page was ranked 4th by dense search and the model missed it. Reranking pushes ranking a little further (0.97) but did not improve answers here and adds about 0.4 s per query, so it stays off by default. The one answer every config got wrong ("Does Kestrel offer an iOS driver app?") is a reasoning miss, not a retrieval miss: the page saying the apps are Android-only was retrieved, but the model answered "not mentioned" instead of inferring "no".
+
+**Limits, stated plainly.** The corpus is small (35 chunks), so retrieval is easy and hit@4 saturates at 1.00; the differences between configs are a few questions, not a statistically strong result. The same model family answers and judges. HyDE, chain-of-thought, structured output, the LangChain mode and the agent are not covered by this eval. A larger, messier corpus and a second judge are the next steps.
+
+```bash
+GEMINI_API_KEY=... QDRANT_URL=http://localhost:6333 python -m evals.evaluate          # all configs, ~30 min on the free tier
+python -m evals.evaluate --configs hybrid --limit 5                                    # quick smoke test
+```
 
 ---
 
 ## 🧭 Query Pipelines: When to Use What
 
+The default (1) is the one that is measured. Modes 2–5 are alternative ways to drive the same retriever and are not yet evaluated.
+
 | Pipeline | How It Works | Ideal Use Case |
 | :--- | :--- | :--- |
-| **1. Custom RAG** *(Default)* | BM25 + Qdrant Dense RRF with real-time SSE token streaming and adaptive Mermaid flowcharts. | General Q&A, definitions, summaries, and code syntax directly from PDFs. |
+| **1. Custom RAG** *(Default)* | BM25 + Qdrant Dense RRF with real-time SSE token streaming and adaptive Mermaid flowcharts. Rerank is off by default (see Evaluation). | General Q&A, definitions, summaries, and code syntax directly from PDFs. This is the only mode covered by the evaluation above. |
 | **2. LangChain RAG** | The same hybrid retriever wrapped in an LCEL chain (prompt → Gemini → parser). | Composing DocIQ retrieval with other LangChain components. |
 | **3. Agent (LangGraph)** | Autonomous ReAct agent with 3 tools: `search_documents`, `web_search` (DuckDuckGo), and `calculate`. | Queries requiring outside web knowledge, current 2026 data, or math calculations. |
 | **4. Chain-of-Thought** | Forces step-by-step reasoning scratchpad before concluding. | Complex technical comparisons, system architecture trade-offs, and multi-step deduction. |
